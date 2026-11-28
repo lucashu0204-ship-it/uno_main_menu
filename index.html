@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>UNO 和風版 v3.4.1（手機滿版）</title>
+  <title>UNO 和風版 v3.5.0（手機滿版）</title>
   <style>
     * {
       box-sizing: border-box;
@@ -144,7 +144,7 @@
     const UI_FONT = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK TC", "Microsoft JhengHei", serif';
     const TITLE_FONT = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK TC", Georgia, serif';
 
-    // ==================== 內建 Web Audio 和風音效 & 背景音樂 (BGM) ====================
+    // ==================== 內建 Web Audio 和風音效 & 多樂段背景音樂 (BGM) ====================
     class SoundEngine {
       constructor() {
         this.ctx = null;
@@ -152,6 +152,7 @@
         this.bgmVolume = 8;
         this.bgmEnabled = true;
         this.bgmTimer = null;
+        this.bgmSectionIdx = 0;
         this.bgmStep = 0;
       }
 
@@ -170,19 +171,67 @@
 
       startBGM() {
         if (this.bgmTimer) return;
-        const melody = [
-          { f: 293.66, d: 1.6, bass: 146.83 },
-          { f: 0,      d: 0.4 },
-          { f: 311.13, d: 1.2 },
-          { f: 392.00, d: 1.6, bass: 196.00 },
-          { f: 440.00, d: 1.2 },
-          { f: 523.25, d: 1.8 },
-          { f: 440.00, d: 1.2, bass: 220.00 },
-          { f: 392.00, d: 1.4 },
-          { f: 311.13, d: 1.2, bass: 155.56 },
-          { f: 293.66, d: 2.0 },
-          { f: 261.63, d: 1.2, bass: 130.81 },
-          { f: 293.66, d: 2.2, bass: 146.83 }
+
+        // 四段式和風古箏組曲（都節音階與陽旋法交替，含低音伴奏與裝飾音，避免單調重複）
+        const sections = [
+          // A 段：茶室清風（舒緩主題）
+          [
+            { f: 293.66, d: 1.5, bass: 146.83 }, // D4
+            { f: 311.13, d: 1.0 },               // Eb4
+            { f: 392.00, d: 1.5, bass: 196.00 }, // G4
+            { f: 440.00, d: 1.0 },               // A4
+            { f: 523.25, d: 1.8, bass: 220.00 }, // C5
+            { f: 440.00, d: 1.0 },               // A4
+            { f: 392.00, d: 1.4, bass: 196.00 }, // G4
+            { f: 0,      d: 0.6 },
+            { f: 311.13, d: 1.2, bass: 155.56 }, // Eb4
+            { f: 293.66, d: 1.6 },               // D4
+            { f: 261.63, d: 1.2, bass: 130.81 }, // C4
+            { f: 293.66, d: 2.2, bass: 146.83 }  // D4
+          ],
+          // B 段：竹林月影（高音舒展）
+          [
+            { f: 587.33, d: 1.4, bass: 146.83 }, // D5
+            { f: 622.25, d: 1.0 },               // Eb5
+            { f: 587.33, d: 1.0 },               // D5
+            { f: 440.00, d: 1.6, bass: 220.00 }, // A4
+            { f: 392.00, d: 1.2 },               // G4
+            { f: 440.00, d: 1.2, bass: 196.00 }, // A4
+            { f: 587.33, d: 1.6 },               // D5
+            { f: 783.99, d: 1.8, bass: 196.00 }, // G5
+            { f: 622.25, d: 1.0 },               // Eb5
+            { f: 587.33, d: 1.4, bass: 146.83 }, // D5
+            { f: 440.00, d: 1.8, bass: 220.00 }, // A4
+            { f: 0,      d: 0.8 }
+          ],
+          // C 段：夜櫻流轉（輕快撥弦）
+          [
+            { f: 392.00, d: 0.9, bass: 196.00 }, // G4
+            { f: 440.00, d: 0.9 },               // A4
+            { f: 466.16, d: 1.1 },               // Bb4
+            { f: 587.33, d: 1.2, bass: 146.83 }, // D5
+            { f: 466.16, d: 0.9 },               // Bb4
+            { f: 440.00, d: 0.9 },               // A4
+            { f: 392.00, d: 1.2, bass: 196.00 }, // G4
+            { f: 311.13, d: 0.9 },               // Eb4
+            { f: 392.00, d: 0.9 },               // G4
+            { f: 440.00, d: 1.3, bass: 220.00 }, // A4
+            { f: 587.33, d: 1.1 },               // D5
+            { f: 440.00, d: 1.6, bass: 146.83 }  // A4
+          ],
+          // D 段：靜水餘韻（沉穩過門回返）
+          [
+            { f: 440.00, d: 1.6, bass: 220.00 }, // A4
+            { f: 392.00, d: 1.2 },               // G4
+            { f: 311.13, d: 1.4, bass: 155.56 }, // Eb4
+            { f: 293.66, d: 1.2 },               // D4
+            { f: 220.00, d: 1.6, bass: 146.83 }, // A3
+            { f: 293.66, d: 1.2 },               // D4
+            { f: 392.00, d: 1.4, bass: 196.00 }, // G4
+            { f: 311.13, d: 1.2 },               // Eb4
+            { f: 293.66, d: 2.0, bass: 146.83 }, // D4
+            { f: 0,      d: 1.2 }
+          ]
         ];
 
         const scheduleNext = () => {
@@ -190,16 +239,23 @@
             this.bgmTimer = null;
             return;
           }
-          const note = melody[this.bgmStep % melody.length];
+
+          const currentSection = sections[this.bgmSectionIdx];
+          const note = currentSection[this.bgmStep];
           this.bgmStep++;
+
+          if (this.bgmStep >= currentSection.length) {
+            this.bgmStep = 0;
+            this.bgmSectionIdx = (this.bgmSectionIdx + 1) % sections.length;
+          }
 
           if (this.ctx && this.ctx.state === "running" && this.bgmVolume > 0) {
             const vol = (this.bgmVolume / 20) * 0.14;
-            if (note.f > 0) this.pluckKoto(note.f, note.d * 0.65, vol);
-            if (note.bass) this.pluckKoto(note.bass, note.d * 0.9, vol * 0.75);
+            if (note.f > 0) this.pluckKoto(note.f, note.d * 0.72, vol);
+            if (note.bass) this.pluckKoto(note.bass, note.d * 1.05, vol * 0.7);
           }
 
-          const intervalMs = note.d * 480;
+          const intervalMs = note.d * 460;
           this.bgmTimer = setTimeout(scheduleNext, intervalMs);
         };
 
@@ -247,7 +303,7 @@
         gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
         const harmGain = this.ctx.createGain();
-        harmGain.gain.setValueAtTime(0.25, now);
+        harmGain.gain.setValueAtTime(0.24, now);
 
         osc.connect(filter);
         harm.connect(harmGain);
@@ -278,6 +334,13 @@
           gain.gain.setValueAtTime(vol * 0.9, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
           osc.start(now); osc.stop(now + 0.055);
+        } else if (type === "select") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.exponentialRampToValueAtTime(840, now + 0.05);
+          gain.gain.setValueAtTime(vol * 0.65, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+          osc.start(now); osc.stop(now + 0.05);
         } else if (type === "play") {
           osc.type = "triangle";
           osc.frequency.setValueAtTime(520, now);
@@ -614,7 +677,7 @@
         this.winner = null;
         this.pendingDraw = 0;
         this.mustDraw = false;
-        this.message = "遊戲開始！點擊手牌預覽，再點一次出牌";
+        this.message = "遊戲開始！點擊手牌預覽，再點一次即可出牌";
         this.lastAction = null;
         this.unoPending = null;
 
@@ -655,7 +718,7 @@
       topCard() { return this.discardPile[this.discardPile.length - 1]; }
 
       canPlay(card) {
-        // Wild+4 可隨時出（休閒規則，不再強制「手上不能有當前顏色」）
+        // Wild+4 可隨時出（休閒規則）
         if (this.mustDraw && this.pendingDraw > 0) {
           if (card.value === "+2" && this.topCard().value === "+2") return true;
           if (card.value === "Wild+4" && ["+2", "Wild+4"].includes(this.topCard().value)) return true;
@@ -853,6 +916,8 @@
         this.modal = null;
         this.busy = false;
         this.selectedIdx = null;
+        this.selectedTime = 0;      // 防止單次觸控誤判為連點兩下
+        this.inputLockUntil = 0;    // 切換畫面／彈窗後短暫鎖定，防止觸控穿透
         this.handLayout = null;
         this.handPos = {};
         this.holdTop = false;
@@ -870,6 +935,10 @@
         this.showMainMenu();
         this.openChangelog();
         requestAnimationFrame(() => this.loop());
+      }
+
+      lockInput(ms = 240) {
+        this.inputLockUntil = performance.now() + ms;
       }
 
       recalcLayout() {
@@ -901,8 +970,6 @@
         this.btns = [
           { cx: lx, cy: 452, w: 340, h: 66, text: "開始遊戲", style: "solid", color: T.SHU, px: 26, disabled: false, cmd: () => {
             sfx.play("click");
-            this.modal = null;
-            this.busy = false;
             this.showModeSelect();
           } },
           { cx: lx, cy: 534, w: 340, h: 56, text: "設定與主題", style: "ghost", px: 21, disabled: false, cmd: () => { sfx.play("click"); this.openSettings(); } },
@@ -922,6 +989,7 @@
         this.parts = [];
         this.ovBtns = [];
         this.buildMenuButtons();
+        this.lockInput(240);
       }
 
       buildModeButtons() {
@@ -944,6 +1012,7 @@
         this.popups = [];
         this.parts = [];
         this.buildModeButtons();
+        this.lockInput(280); // 確保切入模式選擇後不會被同一次觸控穿透點進單機遊戲
       }
 
       startNewGame() {
@@ -959,6 +1028,7 @@
         this.parts = [];
         this.ovBtns = [];
         this.setupGameButtons();
+        this.lockInput(240);
         this.aiTimer = setTimeout(() => this.nextTurn(), 600);
       }
 
@@ -989,6 +1059,7 @@
             sfx.play("click");
             this.modal = null;
             this.busy = false;
+            this.lockInput(240);
             if (this.screen === "menu") this.buildMenuButtons();
             else if (this.screen === "mode") this.buildModeButtons();
           } }
@@ -998,21 +1069,24 @@
       openNotice() {
         sfx.play("error");
         this.modal = "notice";
+        this.lockInput(200);
         this.ovBtns = [
-          { cx: W / 2, cy: H / 2 + 90, w: 170, h: 50, text: "知道了", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.modal = null; } }
+          { cx: W / 2, cy: H / 2 + 90, w: 170, h: 50, text: "知道了", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
         ];
       }
 
       openConfirmQuit() {
         this.modal = "confirmQuit";
+        this.lockInput(200);
         this.ovBtns = [
-          { cx: W / 2 - 125, cy: H / 2 + 92, w: 210, h: 54, text: "繼續對戰", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; } },
+          { cx: W / 2 - 125, cy: H / 2 + 92, w: 210, h: 54, text: "繼續對戰", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } },
           { cx: W / 2 + 125, cy: H / 2 + 92, w: 210, h: 54, text: "確定返回", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
         ];
       }
 
       openSettings() {
         this.modal = "settings";
+        this.lockInput(200);
         this.buildSettingsBtns();
       }
 
@@ -1040,20 +1114,21 @@
           { cx: cx + 185, cy: y1 + 132, w: 52,  h: 44, text: "＋", style: "ghost", px: 22, cmd: () => { sfx.bgmVolume = Math.min(20, sfx.bgmVolume + 2); if (!sfx.bgmEnabled && sfx.bgmVolume > 0) sfx.toggleBGM(); sfx.play("click"); this.buildSettingsBtns(); } },
           { cx: cx - 95,  cy: y1 + 242, w: 54,  h: 44, text: "－", style: "ghost", px: 22, cmd: () => { sfx.volume = Math.max(0, sfx.volume - 2); sfx.play("click"); } },
           { cx: cx + 95,  cy: y1 + 242, w: 54,  h: 44, text: "＋", style: "ghost", px: 22, cmd: () => { sfx.volume = Math.min(20, sfx.volume + 2); sfx.play("click"); } },
-          { cx: cx, cy: y1 + 465, w: 180, h: 52, text: "確定", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.modal = null; } }
+          { cx: cx, cy: y1 + 465, w: 180, h: 52, text: "確定", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
         );
       }
 
       askColor(idx) {
         this.pendingWildIdx = idx;
         this.modal = "color";
+        this.lockInput(200);
         const xs = [W / 2 - 210, W / 2 - 70, W / 2 + 70, W / 2 + 210];
         const cols = ["red", "yellow", "green", "blue"];
         this.ovBtns = cols.map((c, i) => ({
           cx: xs[i], cy: H / 2 - 12, w: 102, h: 102, text: "", shape: "circle", color: COLOR_HEX[c],
           cmd: () => { this.modal = null; this.humanPlay(this.pendingWildIdx, c); }
         }));
-        this.ovBtns.push({ cx: W / 2, cy: H / 2 + 118, w: 140, h: 42, text: "取消", style: "ghost", px: 17, cmd: () => { sfx.play("click"); this.modal = null; } });
+        this.ovBtns.push({ cx: W / 2, cy: H / 2 + 118, w: 140, h: 42, text: "取消", style: "ghost", px: 17, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } });
       }
 
       buildResultBtns() {
@@ -1071,6 +1146,7 @@
         this.parts = [];
         if (won) for (let i = 0; i < 80; i++) this.spawnConfetti(true);
         this.buildResultBtns();
+        this.lockInput(240);
       }
 
       // ---------- 遊戲操作 ----------
@@ -1087,16 +1163,24 @@
         if (!g.canPlay(card)) {
           g.message = "這張牌不能出！";
           sfx.play("error");
+          this.selectedIdx = null;
           this.flashIdx = idx;
           this.flashTimer = 6;
           return;
         }
+        const now = performance.now();
+        // 第一下點擊：僅選取並抬升卡片預覽
         if (this.selectedIdx !== idx) {
           this.selectedIdx = idx;
+          this.selectedTime = now;
           g.message = `已選取【${card.name()}】，再點一次即可出牌`;
-          sfx.play("play");
+          sfx.play("select");
           return;
         }
+        // 防止極短時間內雙重觸控事件誤觸出牌（須間隔至少 160ms）
+        if (now - this.selectedTime < 160) return;
+
+        // 第二下點擊同一張牌：確認出牌
         this.selectedIdx = null;
         if (card.isWild()) this.askColor(idx);
         else this.humanPlay(idx, null);
@@ -1115,12 +1199,11 @@
           this.unoTimer = setTimeout(() => {
             if (this.game === g && !g.gameOver && g.unoPending === 0) {
               g.unoPending = null;
-              const prevColor = g.currentColor;
+              const pColor = g.currentColor;
               g.drawFromPile(0, 2);
               g.message = "你忘了喊 UNO！罰抽 2 張";
               sfx.play("error");
-              // 補上抽牌動畫（罰抽不推進回合）
-              this.triggerActionAnim(g.lastAction, prevColor, () => {});
+              this.triggerActionAnim(g.lastAction, pColor, () => {});
             }
           }, 2500);
         }
@@ -1240,6 +1323,8 @@
       // ---------- 觸控與點擊偵測 ----------
       handlePointer(clientX, clientY) {
         sfx.init();
+        if (performance.now() < this.inputLockUntil) return;
+
         const rect = canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const mx = (clientX - rect.left) * (W / rect.width);
@@ -1258,7 +1343,15 @@
         if (this.screen === "game" && this.canAct()) {
           if (this.handLayout) {
             const [x0, step, n, cw, base, ch] = this.handLayout;
-            if (my >= base - 50 && my <= base + ch + 10) {
+            // 優先偵測已選中（抬升至最上層）的卡片，方便手機二次點擊出牌
+            if (this.selectedIdx !== null && this.selectedIdx < n) {
+              const selPos = this.handPos[this.selectedIdx];
+              if (selPos && mx >= selPos[0] - 4 && mx <= selPos[0] + cw + 4 && my >= selPos[1] - 32 && my <= selPos[1] + ch + 8) {
+                this.onCardTap(this.selectedIdx);
+                return;
+              }
+            }
+            if (my >= base - 56 && my <= base + ch + 12) {
               for (let i = n - 1; i >= 0; i--) {
                 const xi = x0 + step * i;
                 if (mx >= xi && mx <= xi + cw) {
@@ -1359,7 +1452,7 @@
         ctx.beginPath(); ctx.arc(lx, ly, 127, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
         text2(ctx, lx, ly, "UNO", 96, "#f4d35e", "#3b0a10", "center", TITLE_FONT);
-        text2(ctx, lx, 355, "和風茶室版 v3.4.1", 26, T.PAPER, null);
+        text2(ctx, lx, 355, "和風茶室版 v3.5.0", 26, T.PAPER, null);
         text2(ctx, lx, 390, "手機滿版全螢幕觸控版", 16, T.MUTED, null, "center", UI_FONT, "normal");
         this.btns.forEach(b => this.drawButton(b));
       }
@@ -1513,15 +1606,24 @@
           const card = g.hands[0][i];
           const x = x0 + step * i;
           let y = base, glow = null, dim = 0;
+          const isSelected = myTurn && i === this.selectedIdx && g.canPlay(card);
           if (myTurn) {
             if (g.canPlay(card)) {
-              y = base - 18;
-              if (i === this.selectedIdx) { y = base - 42; glow = T.GOLD; }
+              y = base - 16;
+              if (isSelected) { y = base - 46; glow = T.GOLD; }
             } else {
               dim = 0.5;
             }
           }
           drawCard(ctx, x, y, CW, CH, card, dim, glow);
+
+          // 選中時在卡片上方顯示「再點一次出牌」提示標籤
+          if (isSelected) {
+            const bx = x + CW / 2;
+            const by = y - 22;
+            rrect(ctx, bx - 62, by - 14, bx + 62, by + 14, 7, "#1a120b", T.GOLD, 1.8);
+            text2(ctx, bx, by, "再點一次出牌", 14, T.GOLD, null);
+          }
 
           if (this.flashIdx === i && this.flashTimer > 0) {
             if (this.flashTimer % 2 === 0) rrect(ctx, x - 4, y - 4, x + CW + 4, y + CH + 4, 10, null, T.SHU, 4);
@@ -1538,7 +1640,7 @@
         ctx.fillRect(0, 0, W, H);
 
         let mw = 560, mh = 520, title = "", border = T.GOLD;
-        if (this.modal === "changelog") { mw = 660; mh = 450; title = "版本公告 v3.4.1"; }
+        if (this.modal === "changelog") { mw = 660; mh = 450; title = "版本公告 v3.5.0"; }
         else if (this.modal === "notice") { mw = 500; mh = 270; title = "多人連線"; }
         else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "返回主選單"; border = T.SHU; }
         else if (this.modal === "color") { mw = 600; mh = 300; title = "選擇下一個顏色"; }
@@ -1557,10 +1659,10 @@
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(x1 + 42, y1 + 78); ctx.lineTo(x2 - 42, y1 + 78); ctx.stroke();
           const logs = [
-            "◆ 修正：Wild+4 改為可隨時出（休閒規則，不再卡當前顏色）",
-            "◆ 修正：忘記喊 UNO 罰抽 / 抓對手罰抽 補上抽牌動畫",
-            "◆ 修正：按開始遊戲後偶發進不了模式選擇畫面",
-            "◆ 滿版大畫面、全螢幕、和風 BGM、返回確認（延續 v3.4）"
+            "◆ 修正：手機觸控事件穿透問題，點擊開始遊戲穩定進入模式選擇",
+            "◆ 升級：和風古箏 BGM 改為四段式組曲自動輪播（含低音伴奏）",
+            "◆ 優化：手機出牌「點兩下」防誤觸，選取時顯示「再點一次出牌」",
+            "◆ 延續：Wild+4 休閒規則、UNO 罰抽動畫、三套和風主題與全螢幕"
           ];
           logs.forEach((line, i) => {
             text2(ctx, x1 + 46, y1 + 126 + i * 50, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
@@ -1576,7 +1678,7 @@
           const xs = [W / 2 - 210, W / 2 - 70, W / 2 + 70, W / 2 + 210];
           ["red", "yellow", "green", "blue"].forEach((c, i) => text2(ctx, xs[i], H / 2 + 58, ZH_COLOR[c], 18, T.PAPER, null));
         } else if (this.modal === "settings") {
-          text2(ctx, W / 2, y1 + 92, "和風古箏背景音樂（BGM）", 18, T.MUTED, null, "center", UI_FONT, "normal");
+          text2(ctx, W / 2, y1 + 92, "和風古箏四段組曲背景音樂（BGM）", 18, T.MUTED, null, "center", UI_FONT, "normal");
           text2(ctx, W / 2 + 100, y1 + 132, String(sfx.bgmVolume), 36, sfx.bgmEnabled ? T.GOLD : T.MUTED, null, "center", TITLE_FONT);
           text2(ctx, W / 2, y1 + 202, "和風操作音效音量", 18, T.MUTED, null, "center", UI_FONT, "normal");
           text2(ctx, W / 2, y1 + 242, String(sfx.volume), 38, T.GOLD, null, "center", TITLE_FONT);
@@ -1620,20 +1722,25 @@
 
     app = new UNOApp();
 
-    let lastTouchTime = 0;
-    canvas.addEventListener("touchstart", (e) => {
-      e.preventDefault();
-      lastTouchTime = performance.now();
-      if (e.touches && e.touches.length > 0) {
-        app.handlePointer(e.touches[0].clientX, e.touches[0].clientY);
-      }
-    }, { passive: false });
-
-    canvas.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      if (performance.now() - lastTouchTime < 350) return;
-      app.handlePointer(e.clientX, e.clientY);
-    });
+    // 單一事件來源：支援 PointerEvent 時僅綁定 pointerdown，徹底杜絕手機上 pointerdown + touchstart 雙重觸發
+    if (window.PointerEvent) {
+      canvas.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (!e.isPrimary) return;
+        app.handlePointer(e.clientX, e.clientY);
+      }, { passive: false });
+    } else {
+      canvas.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        if (e.touches && e.touches.length > 0) {
+          app.handlePointer(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: false });
+      canvas.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        app.handlePointer(e.clientX, e.clientY);
+      });
+    }
   })();
   </script>
 </body>
