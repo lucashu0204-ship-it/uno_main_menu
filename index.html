@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>UNO 和風版 v3.5.0（手機滿版）</title>
+  <title>UNO 和風版 v3.6.0（手機滿版）</title>
   <style>
     * {
       box-sizing: border-box;
@@ -127,6 +127,19 @@
     const COLOR_HEX = { red: "#c83e37", yellow: "#d99b26", green: "#2b6e58", blue: "#2b5b7e", black: "#1c1917" };
     const ZH_COLOR = { red: "紅", yellow: "黃", green: "綠", blue: "藍" };
     const CONF_COLORS = ["#f4acb7", "#ffcad4", "#ffe5ec", "#d4af37", "#c83e37", "#f3ead8"];
+    const EMOTES = [
+      { id: "tea",     stamp: "茶", text: "請用茶",     bg: "#1d5240", fg: "#f3ead8" },
+      { id: "thanks",  stamp: "謝", text: "謝謝",       bg: "#b57b14", fg: "#f3ead8" },
+      { id: "gg",      stamp: "讓", text: "承讓了！",   bg: "#c83e37", fg: "#f3ead8" },
+      { id: "nice",    stamp: "妙", text: "好牌！",     bg: "#2b5b7e", fg: "#f3ead8" },
+      { id: "hurry",   stamp: "催", text: "快點出牌",   bg: "#d99b26", fg: "#141210" },
+      { id: "mercy",   stamp: "汗", text: "手下留情…", bg: "#1c4361", fg: "#f3ead8" },
+      { id: "bring",   stamp: "燃", text: "放馬過來！", bg: "#9e2520", fg: "#f4d35e" },
+      { id: "oops",    stamp: "哀", text: "失算了…",   bg: "#3c234d", fg: "#f3ead8" },
+      { id: "noob",    stamp: "菜", text: "菜",         bg: "#141210", fg: "#ff6b6b" },
+      { id: "train",   stamp: "練", text: "菜就多練",   bg: "#5c1916", fg: "#f4d35e" },
+      { id: "nailong", stamp: "龍", text: "我是奶龍",   bg: "#f4d35e", fg: "#9e2520" }
+    ];
 
     const PANEL_W = 236, PANEL_H = 128;
 
@@ -379,6 +392,24 @@
             g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.8);
             o.connect(g); g.connect(this.ctx.destination);
             o.start(now + i * 0.1); o.stop(now + i * 0.1 + 0.8);
+          });
+        } else if (type === "emote") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(580, now);
+          osc.frequency.exponentialRampToValueAtTime(320, now + 0.07);
+          gain.gain.setValueAtTime(vol * 0.85, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+          osc.start(now); osc.stop(now + 0.07);
+        } else if (type === "nailong") {
+          [660, 880].forEach((freq, idx) => {
+            const o = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            o.type = "sine";
+            o.frequency.setValueAtTime(freq, now + idx * 0.09);
+            g.gain.setValueAtTime(vol * 0.75, now + idx * 0.09);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.14);
+            o.connect(g); g.connect(this.ctx.destination);
+            o.start(now + idx * 0.09); o.stop(now + idx * 0.09 + 0.14);
           });
         }
       }
@@ -932,6 +963,9 @@
         this.unoTimer = null;
         this.aiTimer = null;
         this.pendingWildIdx = null;
+        this.emotes = [];
+        this.emoteMenuOpen = false;
+        this.emoteCdUntil = 0;
         this.showMainMenu();
         this.openChangelog();
         requestAnimationFrame(() => this.loop());
@@ -1039,7 +1073,8 @@
           { id: "menu",     cx: W - 58,  cy: 31,  w: 96,  h: 42, hitW: 104, hitH: 58, text: "主選單", style: "ghost", px: 16, disabled: false, cmd: () => { sfx.play("click"); this.onRequestMainMenu(); } },
           { id: "sort",     cx: 112,     cy: 576, w: 166, h: 46, hitW: 176, hitH: 52, text: "理牌",   style: "ghost", px: 18, disabled: false, cmd: () => this.onSortHand() },
           { id: "draw",     cx: 112,     cy: 644, w: 166, h: 66, hitW: 176, hitH: 74, text: "抽牌",   style: "solid", color: "#2b5b7e", px: 23, disabled: false, cmd: () => this.onPlayerDraw() },
-          { id: "uno",      cx: W - 112, cy: 632, w: 168, h: 76, hitW: 180, hitH: 86, text: "UNO!",   style: "solid", color: T.SHU, px: 28, disabled: false, cmd: () => this.onCallUno() }
+          { id: "uno",      cx: W - 112, cy: 632, w: 168, h: 76, hitW: 180, hitH: 86, text: "UNO!",   style: "solid", color: T.SHU, px: 28, disabled: false, cmd: () => this.onCallUno() },
+          { id: "emote",    cx: 112,     cy: 454, w: 132, h: 42, hitW: 144, hitH: 50, text: "💬 語錄", style: "ghost", px: 16, disabled: false, cmd: () => this.toggleEmoteMenu() }
         ];
       }
 
@@ -1269,6 +1304,14 @@
         const p = g.currentPlayer;
         const prevColor = g.currentColor;
         g.aiPlay(p);
+        // AI 偶爾被動嘴砲
+        if (Math.random() < 0.18) {
+          const pool = EMOTES.filter(e => e.id !== "nailong");
+          const pick = pool[Math.floor(Math.random() * pool.length)];
+          setTimeout(() => {
+            if (this.game === g && !g.gameOver) this.sendEmote(p, pick);
+          }, 400 + Math.random() * 700);
+        }
         this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn());
       }
 
@@ -1329,6 +1372,27 @@
         if (!rect.width || !rect.height) return;
         const mx = (clientX - rect.left) * (W / rect.width);
         const my = (clientY - rect.top) * (H / rect.height);
+
+        // 點擊語錄展開面板的判定
+        if (this.screen === "game" && this.emoteMenuOpen && !this.modal) {
+          const mx1 = 36, my1 = 178, cols = 3, cw = 148, ch = 50, gap = 8;
+          const mw = cols * cw + (cols + 1) * gap, mh = 4 * ch + 5 * gap + 34;
+          if (mx >= mx1 && mx <= mx1 + mw && my >= my1 && my <= my1 + mh) {
+            for (let idx = 0; idx < 12; idx++) {
+              const r = Math.floor(idx / cols), c = idx % cols;
+              const bx = mx1 + gap + c * (cw + gap), by = my1 + 34 + gap + r * (ch + gap);
+              if (mx >= bx && mx <= bx + cw && my >= by && my <= by + ch) {
+                if (idx < EMOTES.length) this.sendEmote(0, EMOTES[idx]);
+                else { sfx.play("click"); this.emoteMenuOpen = false; }
+                return;
+              }
+            }
+            return;
+          } else {
+            this.emoteMenuOpen = false;
+          }
+        }
+
         const list = this.modal ? this.ovBtns : this.btns;
         for (let i = list.length - 1; i >= 0; i--) {
           const b = list[i];
@@ -1452,7 +1516,7 @@
         ctx.beginPath(); ctx.arc(lx, ly, 127, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
         text2(ctx, lx, ly, "UNO", 96, "#f4d35e", "#3b0a10", "center", TITLE_FONT);
-        text2(ctx, lx, 355, "和風茶室版 v3.5.0", 26, T.PAPER, null);
+        text2(ctx, lx, 355, "和風茶室版 v3.6.0", 26, T.PAPER, null);
         text2(ctx, lx, 390, "手機滿版全螢幕觸控版", 16, T.MUTED, null, "center", UI_FONT, "normal");
         this.btns.forEach(b => this.drawButton(b));
       }
@@ -1554,6 +1618,7 @@
           if (b.id === "uno") b.disabled = g.gameOver;
           this.drawButton(b);
         });
+        this.renderEmotes(now);
       }
 
       drawOpponent(p, count, active) {
@@ -1640,7 +1705,7 @@
         ctx.fillRect(0, 0, W, H);
 
         let mw = 560, mh = 520, title = "", border = T.GOLD;
-        if (this.modal === "changelog") { mw = 660; mh = 450; title = "版本公告 v3.5.0"; }
+        if (this.modal === "changelog") { mw = 660; mh = 450; title = "版本公告 v3.6.0"; }
         else if (this.modal === "notice") { mw = 500; mh = 270; title = "多人連線"; }
         else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "返回主選單"; border = T.SHU; }
         else if (this.modal === "color") { mw = 600; mh = 300; title = "選擇下一個顏色"; }
@@ -1659,10 +1724,10 @@
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(x1 + 42, y1 + 78); ctx.lineTo(x2 - 42, y1 + 78); ctx.stroke();
           const logs = [
-            "◆ 修正：手機觸控事件穿透問題，點擊開始遊戲穩定進入模式選擇",
-            "◆ 升級：和風古箏 BGM 改為四段式組曲自動輪播（含低音伴奏）",
-            "◆ 優化：手機出牌「點兩下」防誤觸，選取時顯示「再點一次出牌」",
-            "◆ 延續：Wild+4 休閒規則、UNO 罰抽動畫、三套和風主題與全螢幕"
+            "◆ 新增：茶室語錄系統（11 句表情包 + 氣泡動畫 + 冷卻）",
+            "◆ 新增：AI 會回覆語錄，奶龍戰可互相認親",
+            "◆ 新增：AI 出牌時偶爾被動嘴砲",
+            "◆ 延續：和風古箏四段 BGM、三套主題、手機滿版觸控"
           ];
           logs.forEach((line, i) => {
             text2(ctx, x1 + 46, y1 + 126 + i * 50, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
@@ -1705,6 +1770,122 @@
         }
 
         this.ovBtns.forEach(b => this.drawButton(b));
+      }
+
+      toggleEmoteMenu() {
+        if (!this.game || this.game.gameOver || this.modal) return;
+        sfx.play("click");
+        this.emoteMenuOpen = !this.emoteMenuOpen;
+      }
+
+      sendEmote(playerIdx, emoteObj, customText = null) {
+        const text = customText || emoteObj.text;
+        const isDragon = text.includes("奶龍");
+        sfx.play(isDragon ? "nailong" : "emote");
+        this.emotes = this.emotes.filter(e => e.player !== playerIdx);
+        this.emotes.push({
+          player: playerIdx,
+          stamp: emoteObj.stamp,
+          text,
+          bg: isDragon ? "#f4d35e" : emoteObj.bg,
+          fg: isDragon ? "#9e2520" : emoteObj.fg,
+          isDragon,
+          t0: performance.now(),
+          dur: 2400
+        });
+
+        if (playerIdx === 0) {
+          this.emoteMenuOpen = false;
+          this.emoteCdUntil = performance.now() + 2500;
+          this.triggerAiEmoteReply(emoteObj);
+        }
+      }
+
+      triggerAiEmoteReply(playerEmote) {
+        const g = this.game;
+        if (!g || g.gameOver) return;
+        const dragonObj = EMOTES.find(e => e.id === "nailong");
+
+        [1, 2, 3].forEach(p => {
+          const delay = 550 + Math.random() * 1100;
+          if (playerEmote.id === "nailong") {
+            if (Math.random() < 0.70) {
+              setTimeout(() => {
+                if (this.game === g && !g.gameOver) this.sendEmote(p, dragonObj, "我才是奶龍");
+              }, delay);
+            }
+          } else if (Math.random() < 0.45) {
+            let replyPool = ["tea", "thanks", "bring"];
+            if (playerEmote.id === "noob" || playerEmote.id === "train") replyPool = ["noob", "train", "bring"];
+            else if (playerEmote.id === "hurry") replyPool = ["mercy", "noob", "train"];
+            else if (playerEmote.id === "gg") replyPool = ["oops", "mercy", "train"];
+            const pickId = replyPool[Math.floor(Math.random() * replyPool.length)];
+            const pickObj = EMOTES.find(e => e.id === pickId);
+            setTimeout(() => {
+              if (this.game === g && !g.gameOver) this.sendEmote(p, pickObj);
+            }, delay);
+          }
+        });
+      }
+
+      renderEmotes(now) {
+        // 1. 繪製場上氣泡
+        const oppPos = getOppPos();
+        this.emotes = this.emotes.filter(e => {
+          const t = (now - e.t0) / e.dur;
+          if (t >= 1) return false;
+          const pop = easeOutBack(Math.min(t / 0.18, 1));
+          const alpha = t < 0.78 ? 1 : 1 - (t - 0.78) / 0.22;
+          let bx = W / 2, by = 435;
+          if (e.player === 1) { bx = oppPos[1][0] + 150; by = oppPos[1][1] - 55; }
+          else if (e.player === 2) { bx = oppPos[2][0] + 185; by = oppPos[2][1] + 10; }
+          else if (e.player === 3) { bx = oppPos[3][0] - 150; by = oppPos[3][1] - 55; }
+
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, alpha);
+          ctx.translate(bx, by - 12 * easeOutCubic(t));
+          ctx.scale(pop, pop);
+
+          const bw = Math.max(138, e.text.length * 22 + 58), bh = 46;
+          const fill = e.isDragon ? "#fff3b0" : T.PAPER;
+          const stroke = e.isDragon ? T.SHU : T.GOLD;
+          rrect(ctx, -bw / 2, -bh / 2, bw / 2, bh / 2, 10, fill, stroke, 2.5);
+          rrect(ctx, -bw / 2 + 8, -14, -bw / 2 + 36, 14, 5, e.bg, T.GOLD_DARK, 1);
+          text2(ctx, -bw / 2 + 22, 0, e.stamp, 15, e.fg, null);
+          text2(ctx, 14, 0, e.text, 17, T.INK, null);
+          ctx.restore();
+          return true;
+        });
+
+        // 2. 更新語錄按鈕冷卻狀態
+        const emBtn = this.btns.find(b => b.id === "emote");
+        if (emBtn) {
+          const cdLeft = Math.ceil((this.emoteCdUntil - now) / 1000);
+          emBtn.disabled = this.game.gameOver || cdLeft > 0;
+          emBtn.text = cdLeft > 0 ? `冷卻 ${cdLeft}s` : "💬 語錄";
+        }
+
+        // 3. 繪製展開選單 (3欄 x 4列)
+        if (!this.emoteMenuOpen) return;
+        const mx1 = 36, my1 = 178, cols = 3, cw = 148, ch = 50, gap = 8;
+        const mw = cols * cw + (cols + 1) * gap;
+        const mh = 4 * ch + 5 * gap + 34;
+        rrect(ctx, mx1, my1, mx1 + mw, my1 + mh, 12, T.WOOD, T.GOLD, 2);
+        text2(ctx, mx1 + mw / 2, my1 + 18, "選擇茶室語錄", 15, T.GOLD, null);
+
+        EMOTES.forEach((em, idx) => {
+          const r = Math.floor(idx / cols), c = idx % cols;
+          const bx = mx1 + gap + c * (cw + gap);
+          const by = my1 + 34 + gap + r * (ch + gap);
+          rrect(ctx, bx, by, bx + cw, by + ch, 8, blend(T.LACQUER_IN, T.WOOD, 0.4), T.GOLD_DARK, 1.5);
+          rrect(ctx, bx + 8, by + 11, bx + 36, by + 39, 5, em.bg, null);
+          text2(ctx, bx + 22, by + 25, em.stamp, 15, em.fg, null);
+          text2(ctx, bx + 44, by + 25, em.text, 15, T.PAPER, null, "left");
+        });
+        // 第12格：關閉鈕
+        const cx = mx1 + gap + 2 * (cw + gap), cy = my1 + 34 + gap + 3 * (ch + gap);
+        rrect(ctx, cx, cy, cx + cw, cy + ch, 8, T.SHU, T.GOLD_DARK, 1.5);
+        text2(ctx, cx + cw / 2, cy + ch / 2, "關閉選單", 15, T.PAPER, null);
       }
 
       spawnConfetti(burst) {
