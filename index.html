@@ -6,80 +6,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>UNO 和風版 v3.6.0（手機滿版）</title>
+  <title>UNO 和風版 v3.8.0（奶龍 / 困難模式）</title>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
-    }
-
-    html, body {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      background: #101814;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK TC", "Microsoft JhengHei", serif;
-      touch-action: none;
-    }
-
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-    }
-
-    #rotate-tip {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(16, 24, 20, 0.98);
-      color: #f3ead8;
-      z-index: 999;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 24px;
-    }
-
-    #rotate-tip .icon {
-      font-size: 64px;
-      margin-bottom: 18px;
-      color: #d4af37;
-      animation: tilt 1.8s infinite ease-in-out;
-    }
-
-    #rotate-tip h2 {
-      color: #d4af37;
-      font-size: 24px;
-      margin-bottom: 12px;
-      letter-spacing: 2px;
-    }
-
-    #rotate-tip p {
-      color: #a39887;
-      font-size: 16px;
-      line-height: 1.6;
-    }
-
-    @keyframes tilt {
-      0%, 100% { transform: rotate(0deg); }
-      50% { transform: rotate(-90deg); }
-    }
-
-    @media screen and (orientation: portrait) {
-      #rotate-tip { display: flex; }
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body { position: fixed; inset: 0; width: 100%; height: 100%; background: #101814; overflow: hidden; display: flex; align-items: center; justify-content: center; font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK TC", "Microsoft JhengHei", serif; touch-action: none; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #rotate-tip { display: none; position: fixed; inset: 0; background: rgba(16, 24, 20, 0.98); color: #f3ead8; z-index: 999; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+    #rotate-tip .icon { font-size: 64px; margin-bottom: 18px; color: #d4af37; animation: tilt 1.8s infinite ease-in-out; }
+    #rotate-tip h2 { color: #d4af37; font-size: 24px; margin-bottom: 12px; letter-spacing: 2px; }
+    #rotate-tip p { color: #a39887; font-size: 16px; line-height: 1.6; }
+    @keyframes tilt { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-90deg); } }
+    @media screen and (orientation: portrait) { #rotate-tip { display: flex; } }
   </style>
 </head>
 <body>
@@ -92,206 +29,96 @@
 
   <script>
   (() => {
-    // 動態邏輯尺寸：固定高度 720，寬度依手機螢幕比例自動延伸（消除左右黑邊）
     const H = 720;
     let W = 1360;
-
-    // 放大後的卡片尺寸（手牌與牌桌牌皆放大）
     const CW = 104, CH = 148;
     const TABLE_CW = 96, TABLE_CH = 136;
     const FW = 88, FH = 124;
 
     const THEMES = {
-      "朱漆茶室": {
-        INK: "#141210", TATAMI: "#1b2821", TATAMI_D: "#101814",
-        LACQUER: "#5c1916", LACQUER_IN: "#2a1210", GOLD: "#d4af37",
-        GOLD_DARK: "#8c6d1f", SHU: "#c83e37", PAPER: "#f3ead8",
-        WOOD: "#2b2118", MUTED: "#a39887"
-      },
-      "月見夜櫻": {
-        INK: "#0e0d15", TATAMI: "#19182b", TATAMI_D: "#0f0e1a",
-        LACQUER: "#3c234d", LACQUER_IN: "#1f1229", GOLD: "#e6c36e",
-        GOLD_DARK: "#8f7538", SHU: "#d95b72", PAPER: "#f5eef2",
-        WOOD: "#241d33", MUTED: "#9c94ad"
-      },
-      "枯山水竹": {
-        INK: "#121714", TATAMI: "#233329", TATAMI_D: "#15211a",
-        LACQUER: "#3b4f42", LACQUER_IN: "#1d2922", GOLD: "#c9b37e",
-        GOLD_DARK: "#7d6e49", SHU: "#b84a39", PAPER: "#f2efe9",
-        WOOD: "#28332c", MUTED: "#9aa69e"
-      }
+      "朱漆茶室": { INK: "#141210", TATAMI: "#1b2821", TATAMI_D: "#101814", LACQUER: "#5c1916", LACQUER_IN: "#2a1210", GOLD: "#d4af37", GOLD_DARK: "#8c6d1f", SHU: "#c83e37", PAPER: "#f3ead8", WOOD: "#2b2118", MUTED: "#a39887" },
+      "月見夜櫻": { INK: "#0e0d15", TATAMI: "#19182b", TATAMI_D: "#0f0e1a", LACQUER: "#3c234d", LACQUER_IN: "#1f1229", GOLD: "#e6c36e", GOLD_DARK: "#8f7538", SHU: "#d95b72", PAPER: "#f5eef2", WOOD: "#241d33", MUTED: "#9c94ad" },
+      "枯山水竹": { INK: "#121714", TATAMI: "#233329", TATAMI_D: "#15211a", LACQUER: "#3b4f42", LACQUER_IN: "#1d2922", GOLD: "#c9b37e", GOLD_DARK: "#7d6e49", SHU: "#b84a39", PAPER: "#f2efe9", WOOD: "#28332c", MUTED: "#9aa69e" }
     };
-
     let T = { ...THEMES["朱漆茶室"] };
     const DEEP = { red: "#9e2520", yellow: "#b57b14", green: "#1d5240", blue: "#1c4361" };
     const COLOR_HEX = { red: "#c83e37", yellow: "#d99b26", green: "#2b6e58", blue: "#2b5b7e", black: "#1c1917" };
     const ZH_COLOR = { red: "紅", yellow: "黃", green: "綠", blue: "藍" };
     const CONF_COLORS = ["#f4acb7", "#ffcad4", "#ffe5ec", "#d4af37", "#c83e37", "#f3ead8"];
+    const DRAGON_GOLD = "#f4d35e";
     const EMOTES = [
-      { id: "tea",     stamp: "茶", text: "請用茶",     bg: "#1d5240", fg: "#f3ead8" },
-      { id: "thanks",  stamp: "謝", text: "謝謝",       bg: "#b57b14", fg: "#f3ead8" },
-      { id: "gg",      stamp: "讓", text: "承讓了！",   bg: "#c83e37", fg: "#f3ead8" },
-      { id: "nice",    stamp: "妙", text: "好牌！",     bg: "#2b5b7e", fg: "#f3ead8" },
-      { id: "hurry",   stamp: "催", text: "快點出牌",   bg: "#d99b26", fg: "#141210" },
-      { id: "mercy",   stamp: "汗", text: "手下留情…", bg: "#1c4361", fg: "#f3ead8" },
-      { id: "bring",   stamp: "燃", text: "放馬過來！", bg: "#9e2520", fg: "#f4d35e" },
-      { id: "oops",    stamp: "哀", text: "失算了…",   bg: "#3c234d", fg: "#f3ead8" },
-      { id: "noob",    stamp: "菜", text: "菜",         bg: "#141210", fg: "#ff6b6b" },
-      { id: "train",   stamp: "練", text: "菜就多練",   bg: "#5c1916", fg: "#f4d35e" },
-      { id: "nailong", stamp: "龍", text: "我是奶龍",   bg: "#f4d35e", fg: "#9e2520" }
+      { id: "tea", stamp: "茶", text: "請用茶", bg: "#1d5240", fg: "#f3ead8" },
+      { id: "thanks", stamp: "謝", text: "謝謝", bg: "#b57b14", fg: "#f3ead8" },
+      { id: "gg", stamp: "讓", text: "承讓了！", bg: "#c83e37", fg: "#f3ead8" },
+      { id: "nice", stamp: "妙", text: "好牌！", bg: "#2b5b7e", fg: "#f3ead8" },
+      { id: "hurry", stamp: "催", text: "快點出牌", bg: "#d99b26", fg: "#141210" },
+      { id: "mercy", stamp: "汗", text: "手下留情…", bg: "#1c4361", fg: "#f3ead8" },
+      { id: "bring", stamp: "燃", text: "放馬過來！", bg: "#9e2520", fg: "#f4d35e" },
+      { id: "oops", stamp: "哀", text: "失算了…", bg: "#3c234d", fg: "#f3ead8" },
+      { id: "noob", stamp: "菜", text: "菜", bg: "#141210", fg: "#ff6b6b" },
+      { id: "train", stamp: "練", text: "菜就多練", bg: "#5c1916", fg: "#f4d35e" },
+      { id: "nailong", stamp: "龍", text: "我是奶龍", bg: "#f4d35e", fg: "#9e2520" }
     ];
+    const NAILONG_OBJ = EMOTES.find(e => e.id === "nailong");
+    const TRAIN_OBJ = EMOTES.find(e => e.id === "train");
+    const DIFF_LABEL = { easy: "奶龍", normal: "普通", hard: "困難" };
+    const DIFF_FULL  = { easy: "奶龍模式", normal: "普通模式", hard: "困難模式" };
+    const TOTAL_PER_COLOR = 25; // 每色 0×1 + 1-9×2 + Skip/Reverse/+2×2
 
     const PANEL_W = 236, PANEL_H = 128;
 
-    // 動態計算依螢幕寬度變化的座標
-    function getOppPos() {
-      return {
-        1: [148, 330],
-        2: [W / 2, 134],
-        3: [W - 148, 330]
-      };
-    }
+    function getOppPos() { return { 1: [148, 330], 2: [W / 2, 134], 3: [W - 148, 330] }; }
     function getDrawC() { return [W / 2 - 102, 335]; }
     function getDiscC() { return [W / 2 + 102, 335]; }
 
     const UI_FONT = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK TC", "Microsoft JhengHei", serif';
     const TITLE_FONT = '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK TC", Georgia, serif';
 
-    // ==================== 內建 Web Audio 和風音效 & 多樂段背景音樂 (BGM) ====================
     class SoundEngine {
       constructor() {
-        this.ctx = null;
-        this.volume = 12;
-        this.bgmVolume = 8;
-        this.bgmEnabled = true;
-        this.bgmTimer = null;
-        this.bgmSectionIdx = 0;
-        this.bgmStep = 0;
+        this.ctx = null; this.volume = 12; this.bgmVolume = 8;
+        this.bgmEnabled = true; this.bgmTimer = null;
+        this.bgmSectionIdx = 0; this.bgmStep = 0;
       }
-
       init() {
         if (!this.ctx) {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           if (AudioCtx) this.ctx = new AudioCtx();
         }
-        if (this.ctx && this.ctx.state === "suspended") {
-          this.ctx.resume();
-        }
-        if (this.bgmEnabled && !this.bgmTimer && this.ctx) {
-          this.startBGM();
-        }
+        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+        if (this.bgmEnabled && !this.bgmTimer && this.ctx) this.startBGM();
       }
-
       startBGM() {
         if (this.bgmTimer) return;
-
-        // 四段式和風古箏組曲（都節音階與陽旋法交替，含低音伴奏與裝飾音，避免單調重複）
         const sections = [
-          // A 段：茶室清風（舒緩主題）
-          [
-            { f: 293.66, d: 1.5, bass: 146.83 }, // D4
-            { f: 311.13, d: 1.0 },               // Eb4
-            { f: 392.00, d: 1.5, bass: 196.00 }, // G4
-            { f: 440.00, d: 1.0 },               // A4
-            { f: 523.25, d: 1.8, bass: 220.00 }, // C5
-            { f: 440.00, d: 1.0 },               // A4
-            { f: 392.00, d: 1.4, bass: 196.00 }, // G4
-            { f: 0,      d: 0.6 },
-            { f: 311.13, d: 1.2, bass: 155.56 }, // Eb4
-            { f: 293.66, d: 1.6 },               // D4
-            { f: 261.63, d: 1.2, bass: 130.81 }, // C4
-            { f: 293.66, d: 2.2, bass: 146.83 }  // D4
-          ],
-          // B 段：竹林月影（高音舒展）
-          [
-            { f: 587.33, d: 1.4, bass: 146.83 }, // D5
-            { f: 622.25, d: 1.0 },               // Eb5
-            { f: 587.33, d: 1.0 },               // D5
-            { f: 440.00, d: 1.6, bass: 220.00 }, // A4
-            { f: 392.00, d: 1.2 },               // G4
-            { f: 440.00, d: 1.2, bass: 196.00 }, // A4
-            { f: 587.33, d: 1.6 },               // D5
-            { f: 783.99, d: 1.8, bass: 196.00 }, // G5
-            { f: 622.25, d: 1.0 },               // Eb5
-            { f: 587.33, d: 1.4, bass: 146.83 }, // D5
-            { f: 440.00, d: 1.8, bass: 220.00 }, // A4
-            { f: 0,      d: 0.8 }
-          ],
-          // C 段：夜櫻流轉（輕快撥弦）
-          [
-            { f: 392.00, d: 0.9, bass: 196.00 }, // G4
-            { f: 440.00, d: 0.9 },               // A4
-            { f: 466.16, d: 1.1 },               // Bb4
-            { f: 587.33, d: 1.2, bass: 146.83 }, // D5
-            { f: 466.16, d: 0.9 },               // Bb4
-            { f: 440.00, d: 0.9 },               // A4
-            { f: 392.00, d: 1.2, bass: 196.00 }, // G4
-            { f: 311.13, d: 0.9 },               // Eb4
-            { f: 392.00, d: 0.9 },               // G4
-            { f: 440.00, d: 1.3, bass: 220.00 }, // A4
-            { f: 587.33, d: 1.1 },               // D5
-            { f: 440.00, d: 1.6, bass: 146.83 }  // A4
-          ],
-          // D 段：靜水餘韻（沉穩過門回返）
-          [
-            { f: 440.00, d: 1.6, bass: 220.00 }, // A4
-            { f: 392.00, d: 1.2 },               // G4
-            { f: 311.13, d: 1.4, bass: 155.56 }, // Eb4
-            { f: 293.66, d: 1.2 },               // D4
-            { f: 220.00, d: 1.6, bass: 146.83 }, // A3
-            { f: 293.66, d: 1.2 },               // D4
-            { f: 392.00, d: 1.4, bass: 196.00 }, // G4
-            { f: 311.13, d: 1.2 },               // Eb4
-            { f: 293.66, d: 2.0, bass: 146.83 }, // D4
-            { f: 0,      d: 1.2 }
-          ]
+          [ { f: 293.66, d: 1.5, bass: 146.83 }, { f: 311.13, d: 1.0 }, { f: 392.00, d: 1.5, bass: 196.00 }, { f: 440.00, d: 1.0 }, { f: 523.25, d: 1.8, bass: 220.00 }, { f: 440.00, d: 1.0 }, { f: 392.00, d: 1.4, bass: 196.00 }, { f: 0, d: 0.6 }, { f: 311.13, d: 1.2, bass: 155.56 }, { f: 293.66, d: 1.6 }, { f: 261.63, d: 1.2, bass: 130.81 }, { f: 293.66, d: 2.2, bass: 146.83 } ],
+          [ { f: 587.33, d: 1.4, bass: 146.83 }, { f: 622.25, d: 1.0 }, { f: 587.33, d: 1.0 }, { f: 440.00, d: 1.6, bass: 220.00 }, { f: 392.00, d: 1.2 }, { f: 440.00, d: 1.2, bass: 196.00 }, { f: 587.33, d: 1.6 }, { f: 783.99, d: 1.8, bass: 196.00 }, { f: 622.25, d: 1.0 }, { f: 587.33, d: 1.4, bass: 146.83 }, { f: 440.00, d: 1.8, bass: 220.00 }, { f: 0, d: 0.8 } ],
+          [ { f: 392.00, d: 0.9, bass: 196.00 }, { f: 440.00, d: 0.9 }, { f: 466.16, d: 1.1 }, { f: 587.33, d: 1.2, bass: 146.83 }, { f: 466.16, d: 0.9 }, { f: 440.00, d: 0.9 }, { f: 392.00, d: 1.2, bass: 196.00 }, { f: 311.13, d: 0.9 }, { f: 392.00, d: 0.9 }, { f: 440.00, d: 1.3, bass: 220.00 }, { f: 587.33, d: 1.1 }, { f: 440.00, d: 1.6, bass: 146.83 } ],
+          [ { f: 440.00, d: 1.6, bass: 220.00 }, { f: 392.00, d: 1.2 }, { f: 311.13, d: 1.4, bass: 155.56 }, { f: 293.66, d: 1.2 }, { f: 220.00, d: 1.6, bass: 146.83 }, { f: 293.66, d: 1.2 }, { f: 392.00, d: 1.4, bass: 196.00 }, { f: 311.13, d: 1.2 }, { f: 293.66, d: 2.0, bass: 146.83 }, { f: 0, d: 1.2 } ]
         ];
-
         const scheduleNext = () => {
-          if (!this.bgmEnabled) {
-            this.bgmTimer = null;
-            return;
-          }
-
+          if (!this.bgmEnabled) { this.bgmTimer = null; return; }
           const currentSection = sections[this.bgmSectionIdx];
           const note = currentSection[this.bgmStep];
           this.bgmStep++;
-
           if (this.bgmStep >= currentSection.length) {
             this.bgmStep = 0;
             this.bgmSectionIdx = (this.bgmSectionIdx + 1) % sections.length;
           }
-
           if (this.ctx && this.ctx.state === "running" && this.bgmVolume > 0) {
             const vol = (this.bgmVolume / 20) * 0.14;
             if (note.f > 0) this.pluckKoto(note.f, note.d * 0.72, vol);
             if (note.bass) this.pluckKoto(note.bass, note.d * 1.05, vol * 0.7);
           }
-
-          const intervalMs = note.d * 460;
-          this.bgmTimer = setTimeout(scheduleNext, intervalMs);
+          this.bgmTimer = setTimeout(scheduleNext, note.d * 460);
         };
-
         scheduleNext();
       }
-
-      stopBGM() {
-        if (this.bgmTimer) {
-          clearTimeout(this.bgmTimer);
-          this.bgmTimer = null;
-        }
-      }
-
+      stopBGM() { if (this.bgmTimer) { clearTimeout(this.bgmTimer); this.bgmTimer = null; } }
       toggleBGM() {
         this.bgmEnabled = !this.bgmEnabled;
-        if (this.bgmEnabled) {
-          this.init();
-          this.startBGM();
-        } else {
-          this.stopBGM();
-        }
+        if (this.bgmEnabled) { this.init(); this.startBGM(); } else this.stopBGM();
       }
-
       pluckKoto(freq, dur, vol) {
         if (!this.ctx) return;
         const now = this.ctx.currentTime;
@@ -299,37 +126,24 @@
         const harm = this.ctx.createOscillator();
         const filter = this.ctx.createBiquadFilter();
         const gain = this.ctx.createGain();
-
         osc.type = "triangle";
         osc.frequency.setValueAtTime(freq, now);
         osc.frequency.exponentialRampToValueAtTime(freq * 0.996, now + dur);
-
         harm.type = "sine";
         harm.frequency.setValueAtTime(freq * 2, now);
-
         filter.type = "lowpass";
         filter.frequency.setValueAtTime(freq * 4.5, now);
         filter.frequency.exponentialRampToValueAtTime(freq * 1.2, now + dur);
-
         gain.gain.setValueAtTime(0.0001, now);
         gain.gain.linearRampToValueAtTime(vol, now + 0.018);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
         const harmGain = this.ctx.createGain();
         harmGain.gain.setValueAtTime(0.24, now);
-
-        osc.connect(filter);
-        harm.connect(harmGain);
-        harmGain.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.ctx.destination);
-
-        osc.start(now);
-        harm.start(now);
-        osc.stop(now + dur + 0.05);
-        harm.stop(now + dur + 0.05);
+        osc.connect(filter); harm.connect(harmGain); harmGain.connect(filter);
+        filter.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(now); harm.start(now);
+        osc.stop(now + dur + 0.05); harm.stop(now + dur + 0.05);
       }
-
       play(type) {
         this.init();
         if (!this.ctx || this.volume <= 0) return;
@@ -337,9 +151,7 @@
         const vol = (this.volume / 20) * 0.35;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-
+        osc.connect(gain); gain.connect(this.ctx.destination);
         if (type === "click") {
           osc.type = "triangle";
           osc.frequency.setValueAtTime(760, now);
@@ -411,26 +223,31 @@
             o.connect(g); g.connect(this.ctx.destination);
             o.start(now + idx * 0.09); o.stop(now + idx * 0.09 + 0.14);
           });
+        } else if (type === "dragon") {
+          [880, 1320].forEach((freq, idx) => {
+            const o = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            o.type = "triangle";
+            o.frequency.setValueAtTime(freq, now + idx * 0.08);
+            g.gain.setValueAtTime(vol * 0.85, now + idx * 0.08);
+            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.16);
+            o.connect(g); g.connect(this.ctx.destination);
+            o.start(now + idx * 0.08); o.stop(now + idx * 0.08 + 0.16);
+          });
         }
       }
     }
     const sfx = new SoundEngine();
 
-    // ==================== 工具函式 ====================
-    function hexToRgb(h) {
-      h = h.replace("#", "");
-      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
-    }
-
+    function hexToRgb(h) { h = h.replace("#", ""); return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)]; }
     function blend(c1, c2, t) {
       t = Math.max(0, Math.min(1, t));
       const a = hexToRgb(c1), b = hexToRgb(c2);
       const r = Math.round(a[0] + (b[0] - a[0]) * t);
       const g = Math.round(a[1] + (b[1] - a[1]) * t);
       const bl = Math.round(a[2] + (b[2] - a[2]) * t);
-      return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${bl.toString(16).padStart(2, "0")}`;
+      return `#${r.toString(16).padStart(2,"0")}${g.toString(16).padStart(2,"0")}${bl.toString(16).padStart(2,"0")}`;
     }
-
     function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
     function easeOutBack(t, s = 1.70158) { t -= 1; return 1 + (s + 1) * t * t * t + s * t * t; }
 
@@ -447,94 +264,69 @@
       if (fill) { ctx.fillStyle = fill; ctx.fill(); }
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
     }
-
     function text2(ctx, x, y, s, px, fill, outline = T.INK, align = "center", family = UI_FONT, style = "bold") {
       ctx.font = `${style} ${Math.round(px)}px ${family}`;
-      ctx.textAlign = align;
-      ctx.textBaseline = "middle";
+      ctx.textAlign = align; ctx.textBaseline = "middle";
       if (outline) {
         ctx.lineWidth = Math.max(3, px * 0.12);
-        ctx.strokeStyle = outline;
-        ctx.lineJoin = "round";
+        ctx.strokeStyle = outline; ctx.lineJoin = "round";
         ctx.strokeText(s, x, y);
       }
-      ctx.fillStyle = fill;
-      ctx.fillText(s, x, y);
+      ctx.fillStyle = fill; ctx.fillText(s, x, y);
     }
-
     function toggleFullscreen() {
       const doc = window.document;
       const docEl = doc.documentElement;
       const requestFullScreen = docEl.requestFullscreen || docEl.mozRequestFullScreen || docEl.webkitRequestFullScreen || docEl.msRequestFullscreen;
       const cancelFullScreen = doc.exitFullscreen || doc.mozCancelFullScreen || doc.webkitExitFullscreen || doc.msExitFullscreen;
       if (!doc.fullscreenElement && !doc.mozFullScreenElement && !doc.webkitFullscreenElement && !doc.msFullscreenElement) {
-        if (requestFullScreen) {
-          requestFullScreen.call(docEl).catch(() => {});
-        }
+        if (requestFullScreen) requestFullScreen.call(docEl).catch(() => {});
       } else {
-        if (cancelFullScreen) {
-          cancelFullScreen.call(doc).catch(() => {});
-        }
+        if (cancelFullScreen) cancelFullScreen.call(doc).catch(() => {});
       }
     }
 
-    // ==================== 繪製和風背景與牌桌 ====================
     function drawWashiBg(ctx) {
       const grad = ctx.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, T.TATAMI_D);
       grad.addColorStop(1, T.TATAMI);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
-
       ctx.strokeStyle = blend(T.TATAMI, T.GOLD, 0.08);
       ctx.lineWidth = 1;
-      for (let gx = 0; gx <= W + 64; gx += 64) {
-        for (let gy = 0; gy <= H + 64; gy += 64) {
-          ctx.beginPath();
-          ctx.arc(gx, gy, 32, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+      for (let gx = 0; gx <= W + 64; gx += 64) for (let gy = 0; gy <= H + 64; gy += 64) {
+        ctx.beginPath(); ctx.arc(gx, gy, 32, 0, Math.PI * 2); ctx.stroke();
       }
-
       ctx.strokeStyle = blend(T.WOOD, T.GOLD, 0.25);
       ctx.lineWidth = 2;
       ctx.strokeRect(6, 6, W - 12, H - 12);
     }
-
     function drawTable(ctx) {
       const cx = W / 2, cy = 335;
       const rx = Math.min(W * 0.42, 620);
       const ry = 224;
-
       ctx.fillStyle = "#080a08";
       ctx.beginPath(); ctx.ellipse(cx, cy + 10, rx + 16, ry + 16, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = T.GOLD_DARK;
       ctx.beginPath(); ctx.ellipse(cx, cy, rx + 10, ry + 10, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = T.INK;
       ctx.beginPath(); ctx.ellipse(cx, cy, rx + 5, ry + 5, 0, 0, Math.PI * 2); ctx.fill();
-
       const grad = ctx.createRadialGradient(cx, cy, 20, cx, cy, rx);
       grad.addColorStop(0, T.LACQUER);
       grad.addColorStop(1, T.LACQUER_IN);
       ctx.fillStyle = grad;
       ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-
       ctx.strokeStyle = blend(T.GOLD, T.LACQUER, 0.35);
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.94, ry * 0.94, 0, 0, Math.PI * 2); ctx.stroke();
-
       ctx.strokeStyle = blend(T.GOLD, T.LACQUER, 0.65);
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.ellipse(cx, cy, rx * 0.91, ry * 0.91, 0, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // ==================== 卡片外觀 ====================
     function drawSymbol(ctx, kind, cx, cy, r, color) {
       const lw = Math.max(2.5, r * 0.24);
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color;
-      ctx.lineWidth = lw;
-      ctx.lineCap = "round";
+      ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw; ctx.lineCap = "round";
       if (kind === "skip") {
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
         const d = r * 0.7;
@@ -547,45 +339,34 @@
         ctx.beginPath(); ctx.moveTo(cx - r, y2); ctx.lineTo(cx - r * 0.45, y2 - r * 0.32); ctx.lineTo(cx - r * 0.45, y2 + r * 0.32); ctx.fill();
       }
     }
-
     function drawWildIcon(ctx, cx, cy, r, dim = 0) {
       const cols = ["red", "blue", "green", "yellow"];
       for (let i = 0; i < 4; i++) {
         let col = COLOR_HEX[cols[i]];
         if (dim) col = blend(col, T.INK, dim);
-        ctx.fillStyle = col;
-        ctx.strokeStyle = T.PAPER;
-        ctx.lineWidth = Math.max(1, r * 0.1);
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
+        ctx.fillStyle = col; ctx.strokeStyle = T.PAPER; ctx.lineWidth = Math.max(1, r * 0.1);
+        ctx.beginPath(); ctx.moveTo(cx, cy);
         ctx.arc(cx, cy, r, -Math.PI / 2 * (i + 1), -Math.PI / 2 * i);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        ctx.closePath(); ctx.fill(); ctx.stroke();
       }
     }
-
     function drawCard(ctx, x, y, w, h, card, dim = 0, glow = null) {
       const d = (c) => (dim ? blend(c, T.INK, dim) : c);
       const r = w * 0.10;
       if (glow) rrect(ctx, x - 6, y - 6, x + w + 6, y + h + 6, r + 4, glow, null);
       rrect(ctx, x + 2, y + 4, x + w + 2, y + h + 4, r, "#080706", null);
       rrect(ctx, x, y, x + w, y + h, r, d(T.PAPER), null);
-
       const face = COLOR_HEX[card.color];
       const pad = w * 0.065;
       rrect(ctx, x + pad, y + pad, x + w - pad, y + h - pad, r * 0.7, d(face), null);
-
       const ipad = w * 0.10;
       rrect(ctx, x + ipad, y + ipad, x + w - ipad, y + h - ipad, r * 0.5, null, d(blend(T.GOLD, face, 0.35)), 1);
-
       const cx = x + w / 2, cy = y + h / 2;
       const mr = Math.min(w, h) * 0.34;
       ctx.fillStyle = d(T.PAPER);
       ctx.strokeStyle = d(T.GOLD_DARK);
       ctx.lineWidth = Math.max(1.2, w * 0.02);
       ctx.beginPath(); ctx.arc(cx, cy, mr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
       const v = card.value;
       const deep = DEEP[card.color] || "#1c1a17";
       if (card.isWild()) {
@@ -597,20 +378,16 @@
         drawSymbol(ctx, "reverse", cx, cy, mr * 0.62, d(deep));
       } else {
         ctx.font = `bold ${Math.round(h * 0.35)}px ${TITLE_FONT}`;
-        ctx.fillStyle = d(deep);
-        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillStyle = d(deep); ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText(v, cx, cy);
       }
-
       for (const [qx, qy] of [[x + w * 0.19, y + h * 0.14], [x + w * 0.81, y + h * 0.86]]) {
         if (card.isWild()) {
           if (v === "Wild+4") {
             ctx.font = `bold ${Math.round(h * 0.13)}px ${TITLE_FONT}`;
             ctx.fillStyle = T.GOLD; ctx.textAlign = "center"; ctx.textBaseline = "middle";
             ctx.fillText("+4", qx, qy);
-          } else {
-            drawWildIcon(ctx, qx, qy, h * 0.052, dim);
-          }
+          } else drawWildIcon(ctx, qx, qy, h * 0.052, dim);
         } else if (v === "Skip" || v === "Reverse") {
           drawSymbol(ctx, v === "Skip" ? "skip" : "reverse", qx, qy, h * 0.05, d(T.PAPER));
         } else {
@@ -620,23 +397,18 @@
         }
       }
     }
-
     function drawBack(ctx, x, y, w, h, dim = 0) {
       const d = (c) => (dim ? blend(c, T.INK, dim) : c);
       const r = w * 0.10;
       rrect(ctx, x + 2, y + 3, x + w + 2, y + h + 3, r, "#080706", null);
       rrect(ctx, x, y, x + w, y + h, r, d(T.PAPER), null);
-
       const pad = w * 0.06;
       rrect(ctx, x + pad, y + pad, x + w - pad, y + h - pad, r * 0.7, d("#1a1412"), null);
-
       const ipad = w * 0.11;
       rrect(ctx, x + ipad, y + ipad, x + w - ipad, y + h - ipad, r * 0.5, null, d(T.GOLD_DARK), 1);
-
       const cx = x + w / 2, cy = y + h / 2, mr = Math.min(w, h) * 0.30;
       ctx.fillStyle = d(T.SHU); ctx.strokeStyle = d(T.GOLD); ctx.lineWidth = Math.max(1, w * 0.025);
       ctx.beginPath(); ctx.arc(cx, cy, mr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
       if (h >= 80) {
         ctx.font = `bold ${Math.round(h * 0.16)}px ${TITLE_FONT}`;
         ctx.fillStyle = d(T.GOLD); ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -644,7 +416,6 @@
       }
     }
 
-    // ==================== 卡片與遊戲邏輯 ====================
     class Card {
       constructor(color, value) { this.color = color; this.value = value; }
       isWild() { return this.value === "Wild" || this.value === "Wild+4"; }
@@ -660,19 +431,10 @@
       const deck = [];
       for (const color of ["red", "yellow", "green", "blue"]) {
         deck.push(new Card(color, "0"));
-        for (let n = 1; n <= 9; n++) {
-          deck.push(new Card(color, String(n)));
-          deck.push(new Card(color, String(n)));
-        }
-        for (const act of ["Skip", "Reverse", "+2"]) {
-          deck.push(new Card(color, act));
-          deck.push(new Card(color, act));
-        }
+        for (let n = 1; n <= 9; n++) { deck.push(new Card(color, String(n))); deck.push(new Card(color, String(n))); }
+        for (const act of ["Skip", "Reverse", "+2"]) { deck.push(new Card(color, act)); deck.push(new Card(color, act)); }
       }
-      for (let i = 0; i < 4; i++) {
-        deck.push(new Card("black", "Wild"));
-        deck.push(new Card("black", "Wild+4"));
-      }
+      for (let i = 0; i < 4; i++) { deck.push(new Card("black", "Wild")); deck.push(new Card("black", "Wild+4")); }
       for (let i = deck.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -681,8 +443,9 @@
     }
 
     class UNOGame {
-      constructor(numPlayers = 4) {
+      constructor(numPlayers = 4, difficulty = "normal") {
         this.numPlayers = numPlayers;
+        this.difficulty = difficulty;
         this.hands = Array.from({ length: numPlayers }, () => []);
         this.drawPile = [];
         this.discardPile = [];
@@ -696,26 +459,36 @@
         this.message = "";
         this.lastAction = null;
         this.unoPending = null;
+        this.colorPlayed = { red: 0, yellow: 0, green: 0, blue: 0, black: 0 };
       }
 
       start() {
         this.drawPile = createDeck();
         this.discardPile = [];
         this.hands = Array.from({ length: this.numPlayers }, () => []);
+        this.colorPlayed = { red: 0, yellow: 0, green: 0, blue: 0, black: 0 };
         this.direction = 1;
         this.currentPlayer = 0;
         this.gameOver = false;
         this.winner = null;
         this.pendingDraw = 0;
         this.mustDraw = false;
-        this.message = "遊戲開始！點擊手牌預覽，再點一次即可出牌";
         this.lastAction = null;
         this.unoPending = null;
 
-        for (let i = 0; i < 7; i++) {
-          for (let p = 0; p < this.numPlayers; p++) {
-            this.hands[p].push(this.drawPile.pop());
-          }
+        if (this.difficulty === "easy") this.message = "奶龍模式啟動！送你兩張王牌，爽局開始！";
+        else if (this.difficulty === "hard") this.message = "困難模式啟動！電腦會算牌狙擊，小心你的手牌";
+        else this.message = "遊戲開始！點擊手牌預覽，再點一次即可出牌";
+
+        for (let i = 0; i < 7; i++) for (let p = 0; p < this.numPlayers; p++) this.hands[p].push(this.drawPile.pop());
+
+        if (this.difficulty === "easy") {
+          const hand = this.hands[0];
+          const i1 = Math.floor(Math.random() * hand.length);
+          let i2 = Math.floor(Math.random() * (hand.length - 1));
+          if (i2 >= i1) i2++;
+          hand[i1] = new Card("black", Math.random() < 0.5 ? "Wild" : "Wild+4");
+          hand[i2] = new Card("black", Math.random() < 0.5 ? "Wild" : "Wild+4");
         }
 
         while (true) {
@@ -723,6 +496,7 @@
           if (!card.isWild()) {
             this.discardPile.push(card);
             this.currentColor = card.color;
+            this.colorPlayed[card.color] = (this.colorPlayed[card.color] || 0) + 1;
             break;
           }
           this.drawPile.unshift(card);
@@ -736,20 +510,15 @@
           this.direction *= -1;
           this.message = "開局 Reverse！方向反轉";
         } else if (top.value === "+2") {
-          this.pendingDraw = 2;
-          this.mustDraw = true;
+          this.pendingDraw = 2; this.mustDraw = true;
           this.message = "開局 +2！你需抽 2 張（或疊加 +2）";
         }
       }
 
-      nextIndex(from = this.currentPlayer) {
-        return (from + this.direction + this.numPlayers) % this.numPlayers;
-      }
-
+      nextIndex(from = this.currentPlayer) { return (from + this.direction + this.numPlayers) % this.numPlayers; }
       topCard() { return this.discardPile[this.discardPile.length - 1]; }
 
       canPlay(card) {
-        // Wild+4 可隨時出（休閒規則）
         if (this.mustDraw && this.pendingDraw > 0) {
           if (card.value === "+2" && this.topCard().value === "+2") return true;
           if (card.value === "Wild+4" && ["+2", "Wild+4"].includes(this.topCard().value)) return true;
@@ -769,32 +538,20 @@
 
         hand.splice(cardIdx, 1);
         this.discardPile.push(card);
+        this.colorPlayed[card.color] = (this.colorPlayed[card.color] || 0) + 1;
 
-        const who = playerIdx === 0 ? "你" : `對手 ${playerIdx}`;
+        const who = playerIdx === 0 ? "你" : (this.difficulty === "easy" ? `奶龍 ${playerIdx}` : `對手 ${playerIdx}`);
         let msg = `${who} 出了 ${card.name()}`;
 
         if (card.isWild()) {
           this.currentColor = chosenColor || ["red", "yellow", "green", "blue"][Math.floor(Math.random() * 4)];
           msg += `，指定${ZH_COLOR[this.currentColor]}色`;
-        } else {
-          this.currentColor = card.color;
-        }
+        } else this.currentColor = card.color;
 
-        if (card.value === "Skip") {
-          this.currentPlayer = this.nextIndex();
-          msg += "，跳過下一家";
-        } else if (card.value === "Reverse") {
-          this.direction *= -1;
-          msg += "，方向反轉";
-        } else if (card.value === "+2") {
-          this.pendingDraw += 2;
-          this.mustDraw = true;
-          msg += `，累積抽牌 ${this.pendingDraw}`;
-        } else if (card.value === "Wild+4") {
-          this.pendingDraw += 4;
-          this.mustDraw = true;
-          msg += `，累積抽牌 ${this.pendingDraw}`;
-        }
+        if (card.value === "Skip") { this.currentPlayer = this.nextIndex(); msg += "，跳過下一家"; }
+        else if (card.value === "Reverse") { this.direction *= -1; msg += "，方向反轉"; }
+        else if (card.value === "+2") { this.pendingDraw += 2; this.mustDraw = true; msg += `，累積抽牌 ${this.pendingDraw}`; }
+        else if (card.value === "Wild+4") { this.pendingDraw += 4; this.mustDraw = true; msg += `，累積抽牌 ${this.pendingDraw}`; }
 
         this.message = msg;
         this.lastAction = { kind: "play", player: playerIdx, card };
@@ -805,34 +562,49 @@
             this.drawFromPile(victim, this.pendingDraw);
             msg += `，下家抽 ${this.pendingDraw} 張`;
           }
-          this.pendingDraw = 0;
-          this.mustDraw = false;
-          this.gameOver = true;
-          this.winner = playerIdx;
-          this.unoPending = null;
-          this.message = msg + (playerIdx === 0 ? "，你贏了！" : `，對手 ${playerIdx} 贏了！`);
+          this.pendingDraw = 0; this.mustDraw = false; this.gameOver = true; this.winner = playerIdx; this.unoPending = null;
+          this.message = msg + (playerIdx === 0 ? "，你贏了！" : `，${who} 贏了！`);
           return true;
         }
 
         if (hand.length === 1 && playerIdx !== 0) {
-          if (Math.random() < 0.7) {
+          const forgetChance = this.difficulty === "easy" ? 0.8 : (this.difficulty === "hard" ? 0 : 0.3);
+          if (Math.random() >= forgetChance) {
             this.message = msg + "，UNO!";
           } else {
             this.unoPending = playerIdx;
-            this.message = msg + `（對手 ${playerIdx} 忘記喊 UNO！快按 UNO! 抓）`;
+            this.message = msg + `（${who} 忘記喊 UNO！快按 UNO! 抓）`;
           }
         }
 
         this.currentPlayer = this.nextIndex();
+
+        if (this.difficulty === "easy" && playerIdx !== 0 &&
+            (card.value === "+2" || card.value === "Wild+4") &&
+            this.pendingDraw > 0 && this.currentPlayer === 0) {
+          const count = this.pendingDraw;
+          this.drawFromPile(playerIdx, count);
+          this.pendingDraw = 0;
+          this.mustDraw = false;
+          this.currentPlayer = 0;
+          this.message = `奶龍無敵！反彈 ${count} 張給奶龍 ${playerIdx}`;
+          this.lastAction = { kind: "play", player: playerIdx, card, dragonBlock: { victim: playerIdx, count } };
+        }
         return true;
       }
 
-      drawFromPile(playerIdx, count = 1) {
+      drawFromPile(playerIdx, count = 1, boost = false) {
         let drawn = 0;
         for (let i = 0; i < count; i++) {
           if (this.drawPile.length === 0) this.reshuffle();
           if (this.drawPile.length > 0) {
-            this.hands[playerIdx].push(this.drawPile.pop());
+            let card = null;
+            if (boost && Math.random() < 0.75) {
+              const idx = this.drawPile.findIndex(c => this.canPlay(c));
+              if (idx >= 0) card = this.drawPile.splice(idx, 1)[0];
+            }
+            if (!card) card = this.drawPile.pop();
+            this.hands[playerIdx].push(card);
             drawn++;
           }
         }
@@ -855,13 +627,12 @@
         if (this.gameOver || this.currentPlayer !== 0) return;
         if (this.mustDraw && this.pendingDraw > 0) {
           const n = this.pendingDraw;
-          this.drawFromPile(0, n);
+          this.drawFromPile(0, n, false);
           this.message = `你抽了 ${n} 張牌`;
-          this.pendingDraw = 0;
-          this.mustDraw = false;
+          this.pendingDraw = 0; this.mustDraw = false;
           this.currentPlayer = this.nextIndex();
         } else {
-          this.drawFromPile(0, 1);
+          this.drawFromPile(0, 1, this.difficulty === "easy");
           this.message = "你抽了 1 張牌";
           this.currentPlayer = this.nextIndex();
         }
@@ -869,33 +640,30 @@
 
       sortHand(playerIdx = 0) {
         const cOrd = { red: 0, yellow: 1, green: 2, blue: 3, black: 4 };
-        const vOrd = {
-          "0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9,
-          Skip: 10, Reverse: 11, "+2": 12, Wild: 13, "Wild+4": 14
-        };
+        const vOrd = { "0":0,"1":1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9, Skip:10, Reverse:11, "+2":12, Wild:13, "Wild+4":14 };
         this.hands[playerIdx].sort((a, b) => (cOrd[a.color] - cOrd[b.color]) || (vOrd[a.value] - vOrd[b.value]));
       }
 
       aiPlay(playerIdx) {
+        if (this.difficulty === "easy") this.aiPlayEasy(playerIdx);
+        else if (this.difficulty === "hard") this.aiPlayHard(playerIdx);
+        else this.aiPlayNormal(playerIdx);
+      }
+
+      aiPlayNormal(playerIdx) {
         if (this.gameOver || playerIdx === 0) return;
         const hand = this.hands[playerIdx];
-
         if (this.mustDraw && this.pendingDraw > 0) {
           for (let i = 0; i < hand.length; i++) {
-            if (this.canPlay(hand[i])) {
-              this.playCard(playerIdx, i, hand[i].isWild() ? this.aiChooseColor(hand) : null);
-              return;
-            }
+            if (this.canPlay(hand[i])) { this.playCard(playerIdx, i, hand[i].isWild() ? this.aiChooseColor(hand) : null); return; }
           }
           const n = this.pendingDraw;
           this.drawFromPile(playerIdx, n);
           this.message = `對手 ${playerIdx} 抽了 ${n} 張`;
-          this.pendingDraw = 0;
-          this.mustDraw = false;
+          this.pendingDraw = 0; this.mustDraw = false;
           this.currentPlayer = this.nextIndex();
           return;
         }
-
         const playable = hand.map((c, i) => ({ i, c })).filter(x => this.canPlay(x.c));
         if (playable.length > 0) {
           playable.sort((a, b) => (a.c.isAction() ? 0 : 1) - (b.c.isAction() ? 0 : 1));
@@ -908,14 +676,116 @@
         }
       }
 
+      aiPlayEasy(playerIdx) {
+        if (this.gameOver || playerIdx === 0) return;
+        const hand = this.hands[playerIdx];
+        if (this.mustDraw && this.pendingDraw > 0) {
+          for (let i = 0; i < hand.length; i++) {
+            if (this.canPlay(hand[i])) { this.playCard(playerIdx, i, hand[i].isWild() ? this.aiChooseColorEasy(hand) : null); return; }
+          }
+          const n = this.pendingDraw;
+          this.drawFromPile(playerIdx, n);
+          this.message = `奶龍 ${playerIdx} 抽了 ${n} 張`;
+          this.pendingDraw = 0; this.mustDraw = false;
+          this.currentPlayer = this.nextIndex();
+          return;
+        }
+        const playable = hand.map((c, i) => ({ i, c })).filter(x => this.canPlay(x.c));
+        if (playable.length > 0) {
+          const pick = playable[Math.floor(Math.random() * playable.length)];
+          this.playCard(playerIdx, pick.i, pick.c.isWild() ? this.aiChooseColorEasy(hand) : null);
+        } else {
+          this.drawFromPile(playerIdx, 1);
+          this.message = `奶龍 ${playerIdx} 抽了 1 張`;
+          this.currentPlayer = this.nextIndex();
+        }
+      }
+
+      aiPlayHard(playerIdx) {
+        if (this.gameOver || playerIdx === 0) return;
+        const hand = this.hands[playerIdx];
+
+        if (this.mustDraw && this.pendingDraw > 0) {
+          for (let i = 0; i < hand.length; i++) {
+            if (this.canPlay(hand[i])) { this.playCard(playerIdx, i, hand[i].isWild() ? this.aiChooseColorHard(hand) : null); return; }
+          }
+          const n = this.pendingDraw;
+          this.drawFromPile(playerIdx, n);
+          this.message = `對手 ${playerIdx} 抽了 ${n} 張`;
+          this.pendingDraw = 0; this.mustDraw = false;
+          this.currentPlayer = this.nextIndex();
+          return;
+        }
+
+        const playable = hand.map((c, i) => ({ i, c })).filter(x => this.canPlay(x.c));
+        if (playable.length === 0) {
+          this.drawFromPile(playerIdx, 1);
+          const drawn = hand[hand.length - 1];
+          if (drawn && this.canPlay(drawn)) {
+            this.playCard(playerIdx, hand.length - 1, drawn.isWild() ? this.aiChooseColorHard(hand) : null);
+          } else {
+            this.message = `對手 ${playerIdx} 抽了 1 張`;
+            this.currentPlayer = this.nextIndex();
+          }
+          return;
+        }
+
+        const playerCount = this.hands[0].length;
+        const cc = { red: 0, yellow: 0, green: 0, blue: 0 };
+        hand.forEach(c => { if (cc[c.color] !== undefined) cc[c.color]++; });
+
+        const scoreHard = (c) => {
+          let s = 0;
+          const cnt = cc[c.color] || 0;
+          s += cnt * 10;
+          if (c.isWild()) {
+            if (playerCount <= 2 && c.value === "Wild+4") s += 150;
+            else s -= 100;
+          } else if (playerCount <= 2) {
+            if (c.value === "+2") s += 220;
+            else if (c.value === "Skip" || c.value === "Reverse") s += 200;
+          } else {
+            if (c.isAction()) s -= 20;
+            else s += 10;
+          }
+          return s;
+        };
+
+        playable.sort((a, b) => scoreHard(b.c) - scoreHard(a.c));
+        const { i, c } = playable[0];
+        this.playCard(playerIdx, i, c.isWild() ? this.aiChooseColorHard(hand) : null);
+      }
+
       aiChooseColor(hand) {
         const cnt = { red: 0, yellow: 0, green: 0, blue: 0 };
         hand.forEach(c => { if (cnt[c.color] !== undefined) cnt[c.color]++; });
         return Object.keys(cnt).reduce((a, b) => (cnt[a] >= cnt[b] ? a : b));
       }
+      aiChooseColorEasy(hand) {
+        return ["red", "yellow", "green", "blue"][Math.floor(Math.random() * 4)];
+      }
+      // 困難模式記牌選色：手牌多 + 牌堆剩餘多；玩家手牌少時改選「已出多」的色（推斷玩家該色少）
+      aiChooseColorHard(hand) {
+        const cnt = { red: 0, yellow: 0, green: 0, blue: 0 };
+        hand.forEach(c => { if (cnt[c.color] !== undefined) cnt[c.color]++; });
+        const colors = ["red", "yellow", "green", "blue"];
+        const playerCount = this.hands[0].length;
+        let best = colors[0], bestScore = -1e9;
+        for (const c of colors) {
+          const played = this.colorPlayed[c] || 0;
+          const remaining = Math.max(0, TOTAL_PER_COLOR - played);
+          let score;
+          if (playerCount <= 2 && played > 0) {
+            score = played * 1.5 + cnt[c] * 1.0;
+          } else {
+            score = cnt[c] * 2 + remaining * 0.5;
+          }
+          if (score > bestScore) { bestScore = score; best = c; }
+        }
+        return best;
+      }
     }
 
-    // ==================== UI 控制器與畫面渲染 ====================
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
     let app = null;
@@ -931,7 +801,6 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (app) app.recalcLayout();
     }
-
     window.addEventListener("resize", resizeCanvas);
     window.addEventListener("orientationchange", () => setTimeout(resizeCanvas, 150));
     if (window.visualViewport) window.visualViewport.addEventListener("resize", resizeCanvas);
@@ -947,8 +816,8 @@
         this.modal = null;
         this.busy = false;
         this.selectedIdx = null;
-        this.selectedTime = 0;      // 防止單次觸控誤判為連點兩下
-        this.inputLockUntil = 0;    // 切換畫面／彈窗後短暫鎖定，防止觸控穿透
+        this.selectedTime = 0;
+        this.inputLockUntil = 0;
         this.handLayout = null;
         this.handPos = {};
         this.holdTop = false;
@@ -962,6 +831,8 @@
         this.vicT0 = 0;
         this.unoTimer = null;
         this.aiTimer = null;
+        this.turnTimer = null;
+        this.turnDeadline = 0;
         this.pendingWildIdx = null;
         this.emotes = [];
         this.emoteMenuOpen = false;
@@ -971,26 +842,58 @@
         requestAnimationFrame(() => this.loop());
       }
 
-      lockInput(ms = 240) {
-        this.inputLockUntil = performance.now() + ms;
-      }
+      lockInput(ms = 240) { this.inputLockUntil = performance.now() + ms; }
 
       recalcLayout() {
         if (this.screen === "menu") this.buildMenuButtons();
         else if (this.screen === "mode") this.buildModeButtons();
         else if (this.screen === "game") this.setupGameButtons();
-
         if (this.modal === "changelog") this.openChangelog();
         else if (this.modal === "notice") this.openNotice();
         else if (this.modal === "confirmQuit") this.openConfirmQuit();
         else if (this.modal === "settings") this.buildSettingsBtns();
         else if (this.modal === "color") this.askColor(this.pendingWildIdx);
         else if (this.modal === "result") this.buildResultBtns();
+        else if (this.modal === "difficulty") this.showDifficultySelect();
       }
 
       clearGameTimers() {
         if (this.unoTimer) { clearTimeout(this.unoTimer); this.unoTimer = null; }
         if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+        if (this.turnTimer) { clearTimeout(this.turnTimer); this.turnTimer = null; }
+        this.turnDeadline = 0;
+      }
+
+      clearTurnTimer() {
+        if (this.turnTimer) { clearTimeout(this.turnTimer); this.turnTimer = null; }
+        this.turnDeadline = 0;
+      }
+
+      startTurnTimer() {
+        this.clearTurnTimer();
+        const g = this.game;
+        if (!g || g.gameOver || g.difficulty !== "hard") return;
+        if (g.currentPlayer !== 0) return;
+        if (this.screen !== "game") return;
+        if (this.modal) return;
+        this.turnDeadline = performance.now() + 10000;
+        this.turnTimer = setTimeout(() => {
+          this.turnTimer = null;
+          this.turnDeadline = 0;
+          if (!this.game || this.game.gameOver || this.screen !== "game") return;
+          if (this.game.currentPlayer !== 0 || this.modal) return;
+          this.game.message = "10 秒未出牌，自動抽 1 張";
+          this.onPlayerDraw();
+        }, 10000);
+      }
+
+      resumeTurnTimer() {
+        if (this.screen !== "game") return;
+        if (!this.game || this.game.gameOver) return;
+        if (this.game.currentPlayer !== 0) return;
+        if (this.game.difficulty !== "hard") return;
+        if (this.modal) return;
+        this.startTurnTimer();
       }
 
       canAct() {
@@ -998,14 +901,10 @@
           !this.game.gameOver && !this.busy && !this.modal;
       }
 
-      // ---------- 畫面切換 ----------
       buildMenuButtons() {
         const lx = W * 0.30;
         this.btns = [
-          { cx: lx, cy: 452, w: 340, h: 66, text: "開始遊戲", style: "solid", color: T.SHU, px: 26, disabled: false, cmd: () => {
-            sfx.play("click");
-            this.showModeSelect();
-          } },
+          { cx: lx, cy: 452, w: 340, h: 66, text: "開始遊戲", style: "solid", color: T.SHU, px: 26, disabled: false, cmd: () => { sfx.play("click"); this.showModeSelect(); } },
           { cx: lx, cy: 534, w: 340, h: 56, text: "設定與主題", style: "ghost", px: 21, disabled: false, cmd: () => { sfx.play("click"); this.openSettings(); } },
           { cx: W - 82, cy: 42, w: 120, h: 44, hitW: 130, hitH: 58, text: "全螢幕", style: "ghost", px: 17, disabled: false, cmd: () => { sfx.play("click"); toggleFullscreen(); } }
         ];
@@ -1013,22 +912,16 @@
 
       showMainMenu() {
         this.clearGameTimers();
-        this.screen = "menu";
-        this.modal = null;
-        this.game = null;
-        this.selectedIdx = null;
-        this.busy = false;
-        this.anims = [];
-        this.popups = [];
-        this.parts = [];
-        this.ovBtns = [];
+        this.screen = "menu"; this.modal = null; this.game = null;
+        this.selectedIdx = null; this.busy = false;
+        this.anims = []; this.popups = []; this.parts = []; this.ovBtns = [];
         this.buildMenuButtons();
         this.lockInput(240);
       }
 
       buildModeButtons() {
         this.btns = [
-          { cx: W / 2 - 215, cy: 365, w: 380, h: 250, text: "單機遊戲", sub: "與 3 名 AI 對手進行經典四人對戰", style: "card", color: T.SHU, px: 34, disabled: false, cmd: () => { sfx.play("click"); this.startNewGame(); } },
+          { cx: W / 2 - 215, cy: 365, w: 380, h: 250, text: "單機遊戲", sub: "選擇三檔難度（奶龍 / 普通 / 困難）", style: "card", color: T.SHU, px: 34, disabled: false, cmd: () => { sfx.play("click"); this.showDifficultySelect(); } },
           { cx: W / 2 + 215, cy: 365, w: 380, h: 250, text: "多人連線", sub: "線上配對與好友開房（未開發）", badge: "未開發", style: "card", color: "#2b5b7e", px: 34, disabled: false, cmd: () => this.openNotice() },
           { cx: W / 2, cy: 580, w: 240, h: 56, text: "返回主選單", style: "ghost", px: 20, disabled: false, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
         ];
@@ -1036,31 +929,31 @@
 
       showModeSelect() {
         this.clearGameTimers();
-        this.screen = "mode";
-        this.modal = null;
-        this.busy = false;
-        this.game = null;
-        this.selectedIdx = null;
-        this.ovBtns = [];
-        this.anims = [];
-        this.popups = [];
-        this.parts = [];
+        this.screen = "mode"; this.modal = null; this.busy = false; this.game = null;
+        this.selectedIdx = null; this.ovBtns = []; this.anims = []; this.popups = []; this.parts = [];
         this.buildModeButtons();
-        this.lockInput(280); // 確保切入模式選擇後不會被同一次觸控穿透點進單機遊戲
+        this.lockInput(280);
       }
 
-      startNewGame() {
+      showDifficultySelect() {
+        this.modal = "difficulty";
+        this.lockInput(200);
+        const cardY = H / 2 - 40;
+        this.ovBtns = [
+          { cx: W / 2 - 250, cy: cardY, w: 220, h: 240, text: "奶龍模式", sub: "超簡單爽局\n全員奶龍化", style: "card", color: DRAGON_GOLD, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("easy"); } },
+          { cx: W / 2, cy: cardY, w: 220, h: 240, text: "普通模式", sub: "經典四人對戰\n原汁原味", style: "card", color: T.SHU, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("normal"); } },
+          { cx: W / 2 + 250, cy: cardY, w: 220, h: 240, text: "困難模式", sub: "高智商算牌＋狙擊\nAI 記牌・10 秒倒數", style: "card", color: "#2b5b7e", px: 26, cmd: () => { sfx.play("click"); this.startNewGame("hard"); } },
+          { cx: W / 2, cy: H / 2 + 150, w: 180, h: 46, text: "返回", style: "ghost", px: 18, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
+        ];
+      }
+
+      startNewGame(difficulty = "normal") {
         this.clearGameTimers();
-        this.game = new UNOGame(4);
+        this.game = new UNOGame(4, difficulty);
         this.game.start();
-        this.screen = "game";
-        this.modal = null;
-        this.busy = true;
-        this.selectedIdx = null;
-        this.anims = [];
-        this.popups = [];
-        this.parts = [];
-        this.ovBtns = [];
+        this.screen = "game"; this.modal = null; this.busy = true;
+        this.selectedIdx = null; this.anims = []; this.popups = []; this.parts = []; this.ovBtns = [];
+        this.emoteMenuOpen = false; this.emotes = [];
         this.setupGameButtons();
         this.lockInput(240);
         this.aiTimer = setTimeout(() => this.nextTurn(), 600);
@@ -1079,49 +972,42 @@
       }
 
       onRequestMainMenu() {
-        if (this.screen === "game" && this.game && !this.game.gameOver) {
-          this.openConfirmQuit();
-        } else {
-          this.showMainMenu();
-        }
+        if (this.screen === "game" && this.game && !this.game.gameOver) this.openConfirmQuit();
+        else this.showMainMenu();
       }
 
-      // ---------- 彈出視窗 ----------
       openChangelog() {
         this.modal = "changelog";
         this.ovBtns = [
           { cx: W / 2, cy: H / 2 + 172, w: 220, h: 54, text: "進入茶室", style: "solid", color: T.SHU, px: 22, cmd: () => {
-            sfx.play("click");
-            this.modal = null;
-            this.busy = false;
-            this.lockInput(240);
+            sfx.play("click"); this.modal = null; this.busy = false; this.lockInput(240);
             if (this.screen === "menu") this.buildMenuButtons();
             else if (this.screen === "mode") this.buildModeButtons();
+            this.resumeTurnTimer();
           } }
         ];
       }
 
       openNotice() {
         sfx.play("error");
-        this.modal = "notice";
-        this.lockInput(200);
+        this.modal = "notice"; this.lockInput(200);
+        this.clearTurnTimer();
         this.ovBtns = [
-          { cx: W / 2, cy: H / 2 + 90, w: 170, h: 50, text: "知道了", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
+          { cx: W / 2, cy: H / 2 + 90, w: 170, h: 50, text: "知道了", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } }
         ];
       }
 
       openConfirmQuit() {
-        this.modal = "confirmQuit";
-        this.lockInput(200);
+        this.modal = "confirmQuit"; this.lockInput(200);
+        this.clearTurnTimer();
         this.ovBtns = [
-          { cx: W / 2 - 125, cy: H / 2 + 92, w: 210, h: 54, text: "繼續對戰", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } },
+          { cx: W / 2 - 125, cy: H / 2 + 92, w: 210, h: 54, text: "繼續對戰", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } },
           { cx: W / 2 + 125, cy: H / 2 + 92, w: 210, h: 54, text: "確定返回", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
         ];
       }
 
       openSettings() {
-        this.modal = "settings";
-        this.lockInput(200);
+        this.modal = "settings"; this.lockInput(200); this.clearTurnTimer();
         this.buildSettingsBtns();
       }
 
@@ -1133,47 +1019,45 @@
           style: tname === this.themeName ? "solid" : "ghost",
           color: tname === this.themeName ? T.SHU : T.WOOD, px: 16,
           cmd: () => {
-            sfx.play("click");
-            this.themeName = tname;
-            T = { ...THEMES[tname] };
+            sfx.play("click"); this.themeName = tname; T = { ...THEMES[tname] };
             if (this.screen === "menu") this.buildMenuButtons();
             else if (this.screen === "mode") this.buildModeButtons();
             else if (this.screen === "game") this.setupGameButtons();
             this.openSettings();
           }
         }));
-
         this.ovBtns.push(
           { cx: cx - 160, cy: y1 + 132, w: 120, h: 44, text: sfx.bgmEnabled ? "BGM：開" : "BGM：關", style: sfx.bgmEnabled ? "solid" : "ghost", color: sfx.bgmEnabled ? "#2b6e58" : T.WOOD, px: 16, cmd: () => { sfx.toggleBGM(); sfx.play("click"); this.buildSettingsBtns(); } },
-          { cx: cx + 15,  cy: y1 + 132, w: 52,  h: 44, text: "－", style: "ghost", px: 22, cmd: () => { sfx.bgmVolume = Math.max(0, sfx.bgmVolume - 2); sfx.play("click"); } },
+          { cx: cx + 15,  cy: y1 + 132, w: 52,  h: 44, text: "－", style: "ghost", px: 22, cmd: () => { sfx.bgmVolume = Math.max(0, sfx.bgmVolume - 2); sfx.play("click"); this.buildSettingsBtns(); } },
           { cx: cx + 185, cy: y1 + 132, w: 52,  h: 44, text: "＋", style: "ghost", px: 22, cmd: () => { sfx.bgmVolume = Math.min(20, sfx.bgmVolume + 2); if (!sfx.bgmEnabled && sfx.bgmVolume > 0) sfx.toggleBGM(); sfx.play("click"); this.buildSettingsBtns(); } },
-          { cx: cx - 95,  cy: y1 + 242, w: 54,  h: 44, text: "－", style: "ghost", px: 22, cmd: () => { sfx.volume = Math.max(0, sfx.volume - 2); sfx.play("click"); } },
-          { cx: cx + 95,  cy: y1 + 242, w: 54,  h: 44, text: "＋", style: "ghost", px: 22, cmd: () => { sfx.volume = Math.min(20, sfx.volume + 2); sfx.play("click"); } },
-          { cx: cx, cy: y1 + 465, w: 180, h: 52, text: "確定", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
+          { cx: cx - 95,  cy: y1 + 242, w: 54,  h: 44, text: "－", style: "ghost", px: 22, cmd: () => { sfx.volume = Math.max(0, sfx.volume - 2); sfx.play("click"); this.buildSettingsBtns(); } },
+          { cx: cx + 95,  cy: y1 + 242, w: 54,  h: 44, text: "＋", style: "ghost", px: 22, cmd: () => { sfx.volume = Math.min(20, sfx.volume + 2); sfx.play("click"); this.buildSettingsBtns(); } },
+          { cx: cx, cy: y1 + 465, w: 180, h: 52, text: "確定", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } }
         );
       }
 
       askColor(idx) {
-        this.pendingWildIdx = idx;
-        this.modal = "color";
-        this.lockInput(200);
+        this.clearTurnTimer();
+        this.pendingWildIdx = idx; this.modal = "color"; this.lockInput(200);
         const xs = [W / 2 - 210, W / 2 - 70, W / 2 + 70, W / 2 + 210];
         const cols = ["red", "yellow", "green", "blue"];
         this.ovBtns = cols.map((c, i) => ({
           cx: xs[i], cy: H / 2 - 12, w: 102, h: 102, text: "", shape: "circle", color: COLOR_HEX[c],
           cmd: () => { this.modal = null; this.humanPlay(this.pendingWildIdx, c); }
         }));
-        this.ovBtns.push({ cx: W / 2, cy: H / 2 + 118, w: 140, h: 42, text: "取消", style: "ghost", px: 17, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } });
+        this.ovBtns.push({ cx: W / 2, cy: H / 2 + 118, w: 140, h: 42, text: "取消", style: "ghost", px: 17, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } });
       }
 
       buildResultBtns() {
+        const diff = this.game ? this.game.difficulty : "normal";
         this.ovBtns = [
-          { cx: W / 2 - 135, cy: H / 2 + 152, w: 230, h: 60, text: "再來一局", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.startNewGame(); } },
+          { cx: W / 2 - 135, cy: H / 2 + 152, w: 230, h: 60, text: "再來一局", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.startNewGame(diff); } },
           { cx: W / 2 + 135, cy: H / 2 + 152, w: 230, h: 60, text: "回主選單", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
         ];
       }
 
       showResult() {
+        this.clearTurnTimer();
         const won = this.game.winner === 0;
         sfx.play(won ? "win" : "error");
         this.modal = "result";
@@ -1184,12 +1068,9 @@
         this.lockInput(240);
       }
 
-      // ---------- 遊戲操作 ----------
       onSortHand() {
         if (!this.game || this.modal) return;
-        this.game.sortHand(0);
-        this.selectedIdx = null;
-        sfx.play("play");
+        this.game.sortHand(0); this.selectedIdx = null; sfx.play("play");
       }
 
       onCardTap(idx) {
@@ -1199,29 +1080,24 @@
           g.message = "這張牌不能出！";
           sfx.play("error");
           this.selectedIdx = null;
-          this.flashIdx = idx;
-          this.flashTimer = 6;
+          this.flashIdx = idx; this.flashTimer = 6;
           return;
         }
         const now = performance.now();
-        // 第一下點擊：僅選取並抬升卡片預覽
         if (this.selectedIdx !== idx) {
-          this.selectedIdx = idx;
-          this.selectedTime = now;
+          this.selectedIdx = idx; this.selectedTime = now;
           g.message = `已選取【${card.name()}】，再點一次即可出牌`;
           sfx.play("select");
           return;
         }
-        // 防止極短時間內雙重觸控事件誤觸出牌（須間隔至少 160ms）
         if (now - this.selectedTime < 160) return;
-
-        // 第二下點擊同一張牌：確認出牌
         this.selectedIdx = null;
         if (card.isWild()) this.askColor(idx);
         else this.humanPlay(idx, null);
       }
 
       humanPlay(idx, color) {
+        this.clearTurnTimer();
         const g = this.game;
         const pos = this.handPos[idx] || [W / 2 - CW / 2, 540];
         const start = [pos[0] + CW / 2, pos[1] + CH / 2];
@@ -1231,6 +1107,7 @@
         if (g.hands[0].length === 1) {
           g.unoPending = 0;
           clearTimeout(this.unoTimer);
+          const unoGrace = g.difficulty === "easy" ? 4000 : 2500;
           this.unoTimer = setTimeout(() => {
             if (this.game === g && !g.gameOver && g.unoPending === 0) {
               g.unoPending = null;
@@ -1240,19 +1117,33 @@
               sfx.play("error");
               this.triggerActionAnim(g.lastAction, pColor, () => {});
             }
-          }, 2500);
+          }, unoGrace);
         }
         this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn(), start);
       }
 
       onPlayerDraw() {
         if (!this.canAct()) return;
+        this.clearTurnTimer();
         const g = this.game;
         this.selectedIdx = null;
         this.busy = true;
         const prevColor = g.currentColor;
         g.playerDraw();
         this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn());
+        if (g.difficulty === "hard") {
+          setTimeout(() => this.triggerHardTaunt(), 420);
+        }
+      }
+
+      triggerHardTaunt() {
+        const g = this.game;
+        if (!g || g.gameOver || g.difficulty !== "hard") return;
+        [1, 2, 3].forEach((p, i) => {
+          setTimeout(() => {
+            if (this.game === g && !g.gameOver) this.sendEmote(p, TRAIN_OBJ, "菜就多練");
+          }, i * 140);
+        });
       }
 
       onCallUno() {
@@ -1272,9 +1163,7 @@
           sfx.play("uno");
           this.addPopup("抓到了！", T.GOLD, 70);
           this.triggerActionAnim(g.lastAction, prevColor, () => {});
-        } else {
-          g.message = "現在不需要喊 UNO";
-        }
+        } else g.message = "現在不需要喊 UNO";
       }
 
       nextTurn() {
@@ -1282,13 +1171,16 @@
         if (!g || this.screen !== "game") return;
         if (g.gameOver) {
           this.busy = true;
+          this.clearTurnTimer();
           this.aiTimer = setTimeout(() => this.showResult(), 450);
           return;
         }
         if (g.currentPlayer === 0) {
           this.busy = false;
+          this.startTurnTimer();
         } else {
           this.busy = true;
+          this.clearTurnTimer();
           this.aiTimer = setTimeout(() => this.aiStep(), 850);
         }
       }
@@ -1296,18 +1188,20 @@
       aiStep() {
         const g = this.game;
         if (!g || this.screen !== "game") return;
-        if (this.modal) {
-          this.aiTimer = setTimeout(() => this.aiStep(), 250);
-          return;
-        }
+        if (this.modal) { this.aiTimer = setTimeout(() => this.aiStep(), 250); return; }
         if (g.gameOver || g.currentPlayer === 0) { this.nextTurn(); return; }
         const p = g.currentPlayer;
         const prevColor = g.currentColor;
         g.aiPlay(p);
-        // AI 偶爾被動嘴砲
-        if (Math.random() < 0.18) {
-          const pool = EMOTES.filter(e => e.id !== "nailong");
-          const pick = pool[Math.floor(Math.random() * pool.length)];
+        const chance = g.difficulty === "easy" ? 0.45 : (g.difficulty === "hard" ? 0.1 : 0.18);
+        if (Math.random() < chance) {
+          let pick;
+          if (g.difficulty === "easy" && Math.random() < 0.7) {
+            pick = NAILONG_OBJ;
+          } else {
+            const pool = EMOTES.filter(e => e.id !== "nailong");
+            pick = pool[Math.floor(Math.random() * pool.length)];
+          }
           setTimeout(() => {
             if (this.game === g && !g.gameOver) this.sendEmote(p, pick);
           }, 400 + Math.random() * 700);
@@ -1315,7 +1209,6 @@
         this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn());
       }
 
-      // ---------- 動畫系統 ----------
       triggerActionAnim(act, prevColor, done, customStart = null) {
         if (!act) { done(); return; }
         const oppPos = getOppPos();
@@ -1331,6 +1224,7 @@
             done: () => {
               this.holdTop = false; this.ovColor = null;
               this.triggerSpecialPopup(act.card);
+              if (act.dragonBlock) this.triggerDragonBlock(act.dragonBlock);
               done();
             }
           });
@@ -1350,9 +1244,26 @@
         }
       }
 
-      addPopup(text, color, px = 64) {
-        this.popups.push({ text, color, px, t0: performance.now(), dur: 900 });
+      triggerDragonBlock(db) {
+        sfx.play("dragon");
+        this.addPopup("奶龍無敵！反彈攻擊！", DRAGON_GOLD, 56);
+        this.emotes = this.emotes.filter(e => e.player !== 0);
+        this.emotes.push({
+          player: 0, stamp: "龍", text: "我是奶龍！", bg: DRAGON_GOLD, fg: "#9e2520",
+          isDragon: true, t0: performance.now(), dur: 2200
+        });
+        const oppPos = getOppPos();
+        const drawC = getDrawC();
+        const end = oppPos[db.victim];
+        const k = Math.min(db.count, 4);
+        for (let j = 0; j < k; j++) {
+          this.anims.push({
+            card: null, start: drawC, end, t0: performance.now() + 200 + j * 90, dur: 260, done: null
+          });
+        }
       }
+
+      addPopup(text, color, px = 64) { this.popups.push({ text, color, px, t0: performance.now(), dur: 900 }); }
 
       triggerSpecialPopup(card) {
         const v = card.value;
@@ -1363,17 +1274,14 @@
         else if (v === "Wild") this.addPopup(`變成${ZH_COLOR[this.game.currentColor]}色`, COLOR_HEX[this.game.currentColor]);
       }
 
-      // ---------- 觸控與點擊偵測 ----------
       handlePointer(clientX, clientY) {
         sfx.init();
         if (performance.now() < this.inputLockUntil) return;
-
         const rect = canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const mx = (clientX - rect.left) * (W / rect.width);
         const my = (clientY - rect.top) * (H / rect.height);
 
-        // 點擊語錄展開面板的判定
         if (this.screen === "game" && this.emoteMenuOpen && !this.modal) {
           const mx1 = 36, my1 = 178, cols = 3, cw = 148, ch = 50, gap = 8;
           const mw = cols * cw + (cols + 1) * gap, mh = 4 * ch + 5 * gap + 34;
@@ -1388,9 +1296,7 @@
               }
             }
             return;
-          } else {
-            this.emoteMenuOpen = false;
-          }
+          } else this.emoteMenuOpen = false;
         }
 
         const list = this.modal ? this.ovBtns : this.btns;
@@ -1399,15 +1305,11 @@
           if (b.disabled) continue;
           const hw = (b.hitW || b.w) / 2;
           const hh = (b.hitH || b.h) / 2;
-          if (Math.abs(mx - b.cx) <= hw && Math.abs(my - b.cy) <= hh) {
-            b.cmd();
-            return;
-          }
+          if (Math.abs(mx - b.cx) <= hw && Math.abs(my - b.cy) <= hh) { b.cmd(); return; }
         }
         if (this.screen === "game" && this.canAct()) {
           if (this.handLayout) {
             const [x0, step, n, cw, base, ch] = this.handLayout;
-            // 優先偵測已選中（抬升至最上層）的卡片，方便手機二次點擊出牌
             if (this.selectedIdx !== null && this.selectedIdx < n) {
               const selPos = this.handPos[this.selectedIdx];
               if (selPos && mx >= selPos[0] - 4 && mx <= selPos[0] + cw + 4 && my >= selPos[1] - 32 && my <= selPos[1] + ch + 8) {
@@ -1418,23 +1320,18 @@
             if (my >= base - 56 && my <= base + ch + 12) {
               for (let i = n - 1; i >= 0; i--) {
                 const xi = x0 + step * i;
-                if (mx >= xi && mx <= xi + cw) {
-                  this.onCardTap(i);
-                  return;
-                }
+                if (mx >= xi && mx <= xi + cw) { this.onCardTap(i); return; }
               }
             }
           }
           const [dx, dy] = getDrawC();
           if (Math.abs(mx - dx) <= TABLE_CW / 2 + 16 && Math.abs(my - dy) <= TABLE_CH / 2 + 16) {
-            this.onPlayerDraw();
-            return;
+            this.onPlayerDraw(); return;
           }
           this.selectedIdx = null;
         }
       }
 
-      // ---------- 主繪圖迴圈 ----------
       loop() {
         const now = performance.now();
         ctx.clearRect(0, 0, W, H);
@@ -1487,7 +1384,12 @@
             text2(ctx, x2 - 68, y1 + 56, b.badge, 14, "#f4acb7", null);
           }
           text2(ctx, b.cx, b.cy - 12, b.text, b.px, T.PAPER, null);
-          text2(ctx, b.cx, b.cy + 36, b.sub, 16, T.MUTED, null, "center", UI_FONT, "normal");
+          if (b.sub) {
+            const lines = String(b.sub).split("\n");
+            lines.forEach((line, i) => {
+              text2(ctx, b.cx, b.cy + 36 + i * 22, line, 16, T.MUTED, null, "center", UI_FONT, "normal");
+            });
+          }
           return;
         }
         let fill = b.color || T.SHU, line = T.GOLD_DARK, fg = T.PAPER;
@@ -1502,22 +1404,19 @@
         const lx = W * 0.30, ly = 195;
         ctx.fillStyle = blend(T.TATAMI, T.GOLD, 0.12); ctx.strokeStyle = blend(T.GOLD, T.TATAMI, 0.4); ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(ex, ey, 245, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
         const fan = [
           [new Card("green", "Reverse"), -210, 38], [new Card("blue", "2"), 210, 38],
           [new Card("yellow", "7"), -105, 8], [new Card("red", "Skip"), 105, 8],
           [new Card("black", "Wild+4"), 0, 0]
         ];
         for (const [c, dx, dy] of fan) drawCard(ctx, ex + dx - 70, ey + dy - 100, 140, 200, c);
-
         ctx.fillStyle = T.LACQUER_IN; ctx.strokeStyle = T.GOLD; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(lx, ly, 138, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.fillStyle = T.SHU; ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(lx, ly, 127, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
         text2(ctx, lx, ly, "UNO", 96, "#f4d35e", "#3b0a10", "center", TITLE_FONT);
-        text2(ctx, lx, 355, "和風茶室版 v3.6.0", 26, T.PAPER, null);
-        text2(ctx, lx, 390, "手機滿版全螢幕觸控版", 16, T.MUTED, null, "center", UI_FONT, "normal");
+        text2(ctx, lx, 355, "和風茶室版 v3.8.0", 26, T.PAPER, null);
+        text2(ctx, lx, 390, "奶龍 / 困難模式 登場", 16, T.MUTED, null, "center", UI_FONT, "normal");
         this.btns.forEach(b => this.drawButton(b));
       }
 
@@ -1525,55 +1424,57 @@
         drawTable(ctx);
         ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
         ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
-
         text2(ctx, 26, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
         text2(ctx, W / 2, 142, "選擇遊戲模式", 44, T.PAPER, T.INK);
-        text2(ctx, W / 2, 192, "請選擇單機練習或線上對戰模式", 18, T.MUTED, null, "center", UI_FONT, "normal");
+        text2(ctx, W / 2, 192, "單機模式點擊後可選擇三檔難度", 18, T.MUTED, null, "center", UI_FONT, "normal");
         this.btns.forEach(b => this.drawButton(b));
       }
 
       renderGame(now) {
         const g = this.game;
         drawTable(ctx);
-
         ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
         ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
-
         text2(ctx, 24, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
         const color = this.ovColor || g.currentColor;
         const hexColor = COLOR_HEX[color] || "#ffffff";
         text2(ctx, 130, 31, "目前顏色", 16, T.MUTED, null, "left", UI_FONT, "normal");
         ctx.fillStyle = hexColor; ctx.strokeStyle = T.GOLD; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(236, 31, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
         const dtxt = g.direction === 1 ? "順時針 →" : "逆時針 ←";
         text2(ctx, 266, 31, dtxt, 16, T.MUTED, null, "left", UI_FONT, "normal");
 
+        const diffLabel = DIFF_LABEL[g.difficulty] || "普通";
         let tt = "", tc = T.PAPER;
-        if (g.gameOver) tt = "對局結束";
+        if (g.gameOver) tt = `${diffLabel} · 對局結束`;
         else if (g.currentPlayer === 0) {
-          tt = g.mustDraw && g.pendingDraw ? `你的回合（需抽 ${g.pendingDraw} 張或疊加）` : "你的回合";
-          tc = T.GOLD;
+          let base = `${diffLabel} · ` + (g.mustDraw && g.pendingDraw ? `你的回合（需抽 ${g.pendingDraw} 張或疊加）` : "你的回合");
+          if (g.difficulty === "hard" && this.turnDeadline > 0) {
+            const sec = Math.max(0, Math.ceil((this.turnDeadline - now) / 1000));
+            base += `（${sec}s）`;
+            tc = sec <= 3 ? T.SHU : T.GOLD;
+          } else {
+            tc = T.GOLD;
+          }
+          tt = base;
         } else {
-          tt = `對手 ${g.currentPlayer} 思考中…`;
+          const oppName = g.difficulty === "easy" ? `奶龍 ${g.currentPlayer}` : `對手 ${g.currentPlayer}`;
+          tt = `${diffLabel} · ${oppName} 思考中…`;
           tc = T.MUTED;
         }
         text2(ctx, W / 2 - 20, 31, tt, 20, tc, null);
 
-        // 對手名札
         for (const p of [1, 2, 3]) {
           let cnt = g.hands[p].length;
           if (this.ovHide && this.ovHide[0] === p) cnt -= this.ovHide[1];
           this.drawOpponent(p, Math.max(cnt, 0), g.currentPlayer === p && !g.gameOver);
         }
 
-        // 抽牌堆
         const [dx, dy] = getDrawC();
         for (const k of [2, 1, 0]) drawBack(ctx, dx - TABLE_CW / 2 - k * 2.5, dy - TABLE_CH / 2 - k * 2.5, TABLE_CW, TABLE_CH);
         if (this.canAct()) rrect(ctx, dx - TABLE_CW / 2 - 10, dy - TABLE_CH / 2 - 10, dx + TABLE_CW / 2 + 10, dy + TABLE_CH / 2 + 10, 12, null, T.GOLD, 2.5);
         text2(ctx, dx, dy + TABLE_CH / 2 + 28, `抽牌堆 ${g.drawPile.length}`, 16, T.PAPER, null, "center", UI_FONT, "normal");
 
-        // 棄牌堆
         const [cx, cy] = getDiscC();
         for (const [r_, a] of [[122, 0.12], [112, 0.25], [102, 0.42]]) {
           ctx.fillStyle = blend(T.LACQUER, hexColor, a);
@@ -1587,11 +1488,9 @@
         if (pile.length >= 1) drawCard(ctx, cx - TABLE_CW / 2, cy - TABLE_CH / 2, TABLE_CW, TABLE_CH, pile[pile.length - 1]);
         text2(ctx, cx, cy + TABLE_CH / 2 + 28, "棄牌堆", 16, T.PAPER, null, "center", UI_FONT, "normal");
 
-        // 訊息列
         rrect(ctx, W / 2 - 330, 482, W / 2 + 330, 520, 9, T.WOOD, T.GOLD_DARK, 1.5);
         text2(ctx, W / 2, 501, g.message, 17, T.PAPER, null, "center", UI_FONT, "normal");
 
-        // UNO 提示
         if ([1, 2, 3].includes(g.unoPending) && !g.gameOver) {
           rrect(ctx, W / 2 - 200, 442, W / 2 + 200, 472, 7, "#3b2610", T.GOLD, 2);
           text2(ctx, W / 2, 457, `對手 ${g.unoPending} 忘喊 UNO！快點 UNO! 抓`, 16, T.GOLD, null);
@@ -1600,7 +1499,6 @@
           text2(ctx, W / 2, 457, "快點擊右下角 UNO! 喊聲", 16, "#ffccd5", null);
         }
 
-        // 手牌區
         const hideN = (this.ovHide && this.ovHide[0] === 0) ? this.ovHide[1] : 0;
         const cnt = Math.max(g.hands[0].length - hideN, 0);
         text2(ctx, 112, 502, "你的手牌", 20, T.PAPER, null);
@@ -1622,20 +1520,24 @@
       }
 
       drawOpponent(p, count, active) {
+        const g = this.game;
+        const isEasy = g && g.difficulty === "easy";
         const oppPos = getOppPos();
         const [cx, cy] = oppPos[p];
         const x1 = cx - PANEL_W / 2, y1 = cy - PANEL_H / 2, x2 = cx + PANEL_W / 2, y2 = cy + PANEL_H / 2;
 
-        if (active) rrect(ctx, x1 - 6, y1 - 6, x2 + 6, y2 + 6, 14, blend(T.GOLD, T.INK, 0.45), null);
-        rrect(ctx, x1, y1, x2, y2, 11, T.WOOD, active ? T.GOLD : T.GOLD_DARK, active ? 2.5 : 1.5);
+        if (active) rrect(ctx, x1 - 6, y1 - 6, x2 + 6, y2 + 6, 14, blend(isEasy ? DRAGON_GOLD : T.GOLD, T.INK, 0.45), null);
+        rrect(ctx, x1, y1, x2, y2, 11, T.WOOD, active ? (isEasy ? DRAGON_GOLD : T.GOLD) : T.GOLD_DARK, active ? 2.5 : 1.5);
 
-        const av = [null, "#c83e37", "#d99b26", "#2b6e58"][p];
-        ctx.fillStyle = av; ctx.strokeStyle = T.GOLD; ctx.lineWidth = 1.5;
+        const av = isEasy ? DRAGON_GOLD : [null, "#c83e37", "#d99b26", "#2b6e58"][p];
+        ctx.fillStyle = av; ctx.strokeStyle = isEasy ? "#b88a17" : T.GOLD; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(x1 + 30, y1 + 30, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-        text2(ctx, x1 + 30, y1 + 30, String(p), 19, T.PAPER, null);
-        text2(ctx, x1 + 58, y1 + 30, `對手 ${p}`, 18, T.PAPER, null, "left");
-        text2(ctx, x2 - 16, y1 + 30, `${count} 張`, 17, active ? T.GOLD : T.MUTED, null, "right", UI_FONT, "normal");
+        const nameColor = isEasy ? "#3b2610" : T.PAPER;
+        const nameText = isEasy ? `奶龍 ${p}` : `對手 ${p}`;
+        text2(ctx, x1 + 30, y1 + 30, isEasy ? "龍" : String(p), 19, nameColor, null);
+        text2(ctx, x1 + 58, y1 + 30, nameText, 18, isEasy ? DRAGON_GOLD : T.PAPER, null, "left");
+        text2(ctx, x2 - 16, y1 + 30, `${count} 張`, 17, active ? (isEasy ? DRAGON_GOLD : T.GOLD) : T.MUTED, null, "right", UI_FONT, "normal");
 
         if (count === 1) {
           rrect(ctx, x1 + 124, y1 + 18, x1 + 168, y1 + 42, 4, T.SHU, T.GOLD, 1);
@@ -1676,13 +1578,10 @@
             if (g.canPlay(card)) {
               y = base - 16;
               if (isSelected) { y = base - 46; glow = T.GOLD; }
-            } else {
-              dim = 0.5;
-            }
+            } else dim = 0.5;
           }
           drawCard(ctx, x, y, CW, CH, card, dim, glow);
 
-          // 選中時在卡片上方顯示「再點一次出牌」提示標籤
           if (isSelected) {
             const bx = x + CW / 2;
             const by = y - 22;
@@ -1699,18 +1598,18 @@
         this.handLayout = [x0, step, n, CW, base, CH];
       }
 
-      // ---------- 彈出視窗與結算動畫 ----------
       renderModal(now) {
         ctx.fillStyle = "rgba(8, 7, 6, 0.74)";
         ctx.fillRect(0, 0, W, H);
 
         let mw = 560, mh = 520, title = "", border = T.GOLD;
-        if (this.modal === "changelog") { mw = 660; mh = 450; title = "版本公告 v3.6.0"; }
+        if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v3.8.0"; }
         else if (this.modal === "notice") { mw = 500; mh = 270; title = "多人連線"; }
         else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "返回主選單"; border = T.SHU; }
         else if (this.modal === "color") { mw = 600; mh = 300; title = "選擇下一個顏色"; }
         else if (this.modal === "settings") { mw = 560; mh = 520; title = "設定與和風主題"; }
         else if (this.modal === "result") { mw = 700; mh = 430; border = this.game.winner === 0 ? T.GOLD : T.MUTED; }
+        else if (this.modal === "difficulty") { mw = 820; mh = 460; title = "選擇難度"; }
 
         const x1 = W / 2 - mw / 2, y1 = H / 2 - mh / 2, x2 = W / 2 + mw / 2, y2 = H / 2 + mh / 2;
         rrect(ctx, x1 + 6, y1 + 10, x2 + 6, y2 + 10, 16, "#080706", null);
@@ -1724,15 +1623,15 @@
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(x1 + 42, y1 + 78); ctx.lineTo(x2 - 42, y1 + 78); ctx.stroke();
           const logs = [
-            "◆ 新增：茶室語錄系統（11 句表情包 + 氣泡動畫 + 冷卻）",
-            "◆ 新增：AI 會回覆語錄，奶龍戰可互相認親",
-            "◆ 新增：AI 出牌時偶爾被動嘴砲",
+            "◆ 新增：奶龍模式（超簡單爽局）— 全員奶龍化、開局雙王牌、奶龍無敵反彈",
+            "◆ 新增：困難模式 — 高智商算牌＋狙擊、AI 記牌、10 秒倒數",
+            "◆ 新增：難度選擇面板、狀態欄與結算畫面顯示難度",
             "◆ 延續：和風古箏四段 BGM、三套主題、手機滿版觸控"
           ];
           logs.forEach((line, i) => {
-            text2(ctx, x1 + 46, y1 + 126 + i * 50, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
+            text2(ctx, x1 + 46, y1 + 126 + i * 50, line, 17, T.PAPER, null, "left", UI_FONT, "normal");
           });
-          text2(ctx, W / 2, y1 + 332, "建議點擊右上角「全螢幕」享受最佳對戰體驗！", 16, T.MUTED, null, "center", UI_FONT, "normal");
+          text2(ctx, W / 2, y1 + 352, "建議點擊右上角「全螢幕」享受最佳對戰體驗！", 16, T.MUTED, null, "center", UI_FONT, "normal");
         } else if (this.modal === "notice") {
           text2(ctx, W / 2, y1 + 120, "此功能目前尚未開發完成", 22, T.GOLD, null);
           text2(ctx, W / 2, y1 + 158, "敬請期待後續版本更新！", 16, T.MUTED, null, "center", UI_FONT, "normal");
@@ -1751,6 +1650,8 @@
         } else if (this.modal === "result") {
           const won = this.game.winner === 0;
           const sub = won ? "恭喜！你最先把手牌出完了" : `對手 ${this.game.winner} 先出完了手牌，再接再厲！`;
+          const diffFull = DIFF_FULL[this.game.difficulty] || "普通模式";
+          text2(ctx, W / 2, y1 + 96, `本局難度：${diffFull}`, 20, this.game.difficulty === "easy" ? DRAGON_GOLD : T.GOLD, null);
           text2(ctx, W / 2, y1 + 278, sub, 22, won ? T.PAPER : T.MUTED, null, "center", UI_FONT, "normal");
 
           if (won && this.parts.length < 100 && Math.random() < 0.4) this.spawnConfetti(false);
@@ -1779,21 +1680,17 @@
       }
 
       sendEmote(playerIdx, emoteObj, customText = null) {
+        // 語錄覆寫只保留在 AI 端（AI 的「我才是奶龍」「菜就多練」由 customText 傳入），玩家按什麼就顯示什麼
         const text = customText || emoteObj.text;
         const isDragon = text.includes("奶龍");
         sfx.play(isDragon ? "nailong" : "emote");
         this.emotes = this.emotes.filter(e => e.player !== playerIdx);
         this.emotes.push({
-          player: playerIdx,
-          stamp: emoteObj.stamp,
-          text,
-          bg: isDragon ? "#f4d35e" : emoteObj.bg,
+          player: playerIdx, stamp: emoteObj.stamp, text,
+          bg: isDragon ? DRAGON_GOLD : emoteObj.bg,
           fg: isDragon ? "#9e2520" : emoteObj.fg,
-          isDragon,
-          t0: performance.now(),
-          dur: 2400
+          isDragon, t0: performance.now(), dur: 2400
         });
-
         if (playerIdx === 0) {
           this.emoteMenuOpen = false;
           this.emoteCdUntil = performance.now() + 2500;
@@ -1804,14 +1701,25 @@
       triggerAiEmoteReply(playerEmote) {
         const g = this.game;
         if (!g || g.gameOver) return;
-        const dragonObj = EMOTES.find(e => e.id === "nailong");
+
+        if (g.difficulty === "easy") {
+          [1, 2, 3].forEach(p => {
+            if (Math.random() < 0.7) {
+              const delay = 550 + Math.random() * 1100;
+              setTimeout(() => {
+                if (this.game === g && !g.gameOver) this.sendEmote(p, NAILONG_OBJ, "我才是奶龍");
+              }, delay);
+            }
+          });
+          return;
+        }
 
         [1, 2, 3].forEach(p => {
           const delay = 550 + Math.random() * 1100;
           if (playerEmote.id === "nailong") {
             if (Math.random() < 0.70) {
               setTimeout(() => {
-                if (this.game === g && !g.gameOver) this.sendEmote(p, dragonObj, "我才是奶龍");
+                if (this.game === g && !g.gameOver) this.sendEmote(p, NAILONG_OBJ, "我才是奶龍");
               }, delay);
             }
           } else if (Math.random() < 0.45) {
@@ -1829,7 +1737,7 @@
       }
 
       renderEmotes(now) {
-        // 1. 繪製場上氣泡
+        const g = this.game;
         const oppPos = getOppPos();
         this.emotes = this.emotes.filter(e => {
           const t = (now - e.t0) / e.dur;
@@ -1840,6 +1748,7 @@
           if (e.player === 1) { bx = oppPos[1][0] + 150; by = oppPos[1][1] - 55; }
           else if (e.player === 2) { bx = oppPos[2][0] + 185; by = oppPos[2][1] + 10; }
           else if (e.player === 3) { bx = oppPos[3][0] - 150; by = oppPos[3][1] - 55; }
+          else if (e.player === 0) { bx = W / 2; by = 400; }
 
           ctx.save();
           ctx.globalAlpha = Math.max(0, alpha);
@@ -1857,22 +1766,19 @@
           return true;
         });
 
-        // 2. 更新語錄按鈕冷卻狀態
         const emBtn = this.btns.find(b => b.id === "emote");
-        if (emBtn) {
+        if (emBtn && g) {
           const cdLeft = Math.ceil((this.emoteCdUntil - now) / 1000);
-          emBtn.disabled = this.game.gameOver || cdLeft > 0;
+          emBtn.disabled = g.gameOver || cdLeft > 0;
           emBtn.text = cdLeft > 0 ? `冷卻 ${cdLeft}s` : "💬 語錄";
         }
 
-        // 3. 繪製展開選單 (3欄 x 4列)
         if (!this.emoteMenuOpen) return;
         const mx1 = 36, my1 = 178, cols = 3, cw = 148, ch = 50, gap = 8;
         const mw = cols * cw + (cols + 1) * gap;
         const mh = 4 * ch + 5 * gap + 34;
         rrect(ctx, mx1, my1, mx1 + mw, my1 + mh, 12, T.WOOD, T.GOLD, 2);
         text2(ctx, mx1 + mw / 2, my1 + 18, "選擇茶室語錄", 15, T.GOLD, null);
-
         EMOTES.forEach((em, idx) => {
           const r = Math.floor(idx / cols), c = idx % cols;
           const bx = mx1 + gap + c * (cw + gap);
@@ -1882,7 +1788,6 @@
           text2(ctx, bx + 22, by + 25, em.stamp, 15, em.fg, null);
           text2(ctx, bx + 44, by + 25, em.text, 15, T.PAPER, null, "left");
         });
-        // 第12格：關閉鈕
         const cx = mx1 + gap + 2 * (cw + gap), cy = my1 + 34 + gap + 3 * (ch + gap);
         rrect(ctx, cx, cy, cx + cw, cy + ch, 8, T.SHU, T.GOLD_DARK, 1.5);
         text2(ctx, cx + cw / 2, cy + ch / 2, "關閉選單", 15, T.PAPER, null);
@@ -1903,7 +1808,6 @@
 
     app = new UNOApp();
 
-    // 單一事件來源：支援 PointerEvent 時僅綁定 pointerdown，徹底杜絕手機上 pointerdown + touchstart 雙重觸發
     if (window.PointerEvent) {
       canvas.addEventListener("pointerdown", (e) => {
         e.preventDefault();
@@ -1913,14 +1817,9 @@
     } else {
       canvas.addEventListener("touchstart", (e) => {
         e.preventDefault();
-        if (e.touches && e.touches.length > 0) {
-          app.handlePointer(e.touches[0].clientX, e.touches[0].clientY);
-        }
+        if (e.touches && e.touches.length > 0) app.handlePointer(e.touches[0].clientX, e.touches[0].clientY);
       }, { passive: false });
-      canvas.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-        app.handlePointer(e.clientX, e.clientY);
-      });
+      canvas.addEventListener("mousedown", (e) => { e.preventDefault(); app.handlePointer(e.clientX, e.clientY); });
     }
   })();
   </script>
