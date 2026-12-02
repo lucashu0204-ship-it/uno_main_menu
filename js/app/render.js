@@ -1,4 +1,5 @@
 // 主迴圈與各畫面繪製
+import { drawAmbient } from '../render/ambient.js';
 import { sfx } from '../audio/sfx.js';
 import { CH, COLOR_HEX, CW, DIFF_FULL, DIFF_LABEL, DRAGON_GOLD, FH, FW, H, PANEL_H, PANEL_W, TABLE_CH, TABLE_CW, TITLE_FONT, UI_FONT, ZH_COLOR } from '../config/constants.js';
 import { W, getDiscC, getDrawC, getOppPos } from '../config/layout.js';
@@ -15,6 +16,7 @@ export class RenderMixin {
     const now = performance.now();
     ctx.clearRect(0, 0, W, H);
     drawWashiBg(ctx);
+    drawAmbient(ctx, now);
 
     if (this.screen === "menu") this.renderMenu();
     else if (this.screen === "mode") this.renderMode();
