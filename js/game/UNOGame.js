@@ -1,0 +1,214 @@
+// 遊戲規則與狀態（不含 UI）
+import { ZH_COLOR } from '../config/constants.js';
+import { Card, createDeck } from './Card.js';
+import { aiPlayEasy, aiPlayHard, aiPlayNormal } from './ai.js';
+
+export class UNOGame {
+  constructor(numPlayers = 4, difficulty = "normal") {
+    this.numPlayers = numPlayers;
+    this.difficulty = difficulty;
+    this.hands = Array.from({ length: numPlayers }, () => []);
+    this.drawPile = [];
+    this.discardPile = [];
+    this.currentColor = null;
+    this.direction = 1;
+    this.currentPlayer = 0;
+    this.gameOver = false;
+    this.winner = null;
+    this.pendingDraw = 0;
+    this.mustDraw = false;
+    this.message = "";
+    this.lastAction = null;
+    this.unoPending = null;
+    this.colorPlayed = { red: 0, yellow: 0, green: 0, blue: 0, black: 0 };
+  }
+
+  start() {
+    this.drawPile = createDeck();
+    this.discardPile = [];
+    this.hands = Array.from({ length: this.numPlayers }, () => []);
+    this.colorPlayed = { red: 0, yellow: 0, green: 0, blue: 0, black: 0 };
+    this.direction = 1;
+    this.currentPlayer = 0;
+    this.gameOver = false;
+    this.winner = null;
+    this.pendingDraw = 0;
+    this.mustDraw = false;
+    this.lastAction = null;
+    this.unoPending = null;
+
+    if (this.difficulty === "easy") this.message = "奶龍模式啟動！送你兩張王牌，爽局開始！";
+    else if (this.difficulty === "hard") this.message = "困難模式啟動！電腦會算牌狙擊，小心你的手牌";
+    else this.message = "遊戲開始！點擊手牌預覽，再點一次即可出牌";
+
+    for (let i = 0; i < 7; i++) for (let p = 0; p < this.numPlayers; p++) this.hands[p].push(this.drawPile.pop());
+
+    if (this.difficulty === "easy") {
+      const hand = this.hands[0];
+      const i1 = Math.floor(Math.random() * hand.length);
+      let i2 = Math.floor(Math.random() * (hand.length - 1));
+      if (i2 >= i1) i2++;
+      hand[i1] = new Card("black", Math.random() < 0.5 ? "Wild" : "Wild+4");
+      hand[i2] = new Card("black", Math.random() < 0.5 ? "Wild" : "Wild+4");
+    }
+
+    while (true) {
+      const card = this.drawPile.pop();
+      if (!card.isWild()) {
+        this.discardPile.push(card);
+        this.currentColor = card.color;
+        this.colorPlayed[card.color] = (this.colorPlayed[card.color] || 0) + 1;
+        break;
+      }
+      this.drawPile.unshift(card);
+    }
+
+    const top = this.topCard();
+    if (top.value === "Skip") {
+      this.currentPlayer = this.nextIndex(0);
+      this.message = "開局 Skip！你被跳過了";
+    } else if (top.value === "Reverse") {
+      this.direction *= -1;
+      this.message = "開局 Reverse！方向反轉";
+    } else if (top.value === "+2") {
+      this.pendingDraw = 2; this.mustDraw = true;
+      this.message = "開局 +2！你需抽 2 張（或疊加 +2）";
+    }
+  }
+
+  nextIndex(from = this.currentPlayer) { return (from + this.direction + this.numPlayers) % this.numPlayers; }
+
+  topCard() { return this.discardPile[this.discardPile.length - 1]; }
+
+  canPlay(card) {
+    if (this.mustDraw && this.pendingDraw > 0) {
+      if (card.value === "+2" && this.topCard().value === "+2") return true;
+      if (card.value === "Wild+4" && ["+2", "Wild+4"].includes(this.topCard().value)) return true;
+      return false;
+    }
+    const top = this.topCard();
+    return card.isWild() || card.color === this.currentColor || card.value === top.value;
+  }
+
+  playCard(playerIdx, cardIdx, chosenColor = null) {
+    if (this.gameOver || playerIdx !== this.currentPlayer) return false;
+    const hand = this.hands[playerIdx];
+    if (cardIdx < 0 || cardIdx >= hand.length) return false;
+    const card = hand[cardIdx];
+    if (!this.canPlay(card)) { this.message = "這張牌不能出！"; return false; }
+    if (this.unoPending === playerIdx && playerIdx !== 0) this.unoPending = null;
+
+    hand.splice(cardIdx, 1);
+    this.discardPile.push(card);
+    this.colorPlayed[card.color] = (this.colorPlayed[card.color] || 0) + 1;
+
+    const who = playerIdx === 0 ? "你" : (this.difficulty === "easy" ? `奶龍 ${playerIdx}` : `對手 ${playerIdx}`);
+    let msg = `${who} 出了 ${card.name()}`;
+
+    if (card.isWild()) {
+      this.currentColor = chosenColor || ["red", "yellow", "green", "blue"][Math.floor(Math.random() * 4)];
+      msg += `，指定${ZH_COLOR[this.currentColor]}色`;
+    } else this.currentColor = card.color;
+
+    if (card.value === "Skip") { this.currentPlayer = this.nextIndex(); msg += "，跳過下一家"; }
+    else if (card.value === "Reverse") { this.direction *= -1; msg += "，方向反轉"; }
+    else if (card.value === "+2") { this.pendingDraw += 2; this.mustDraw = true; msg += `，累積抽牌 ${this.pendingDraw}`; }
+    else if (card.value === "Wild+4") { this.pendingDraw += 4; this.mustDraw = true; msg += `，累積抽牌 ${this.pendingDraw}`; }
+
+    this.message = msg;
+    this.lastAction = { kind: "play", player: playerIdx, card };
+
+    if (hand.length === 0) {
+      if (this.pendingDraw > 0 && this.mustDraw) {
+        const victim = this.nextIndex(playerIdx);
+        this.drawFromPile(victim, this.pendingDraw);
+        msg += `，下家抽 ${this.pendingDraw} 張`;
+      }
+      this.pendingDraw = 0; this.mustDraw = false; this.gameOver = true; this.winner = playerIdx; this.unoPending = null;
+      this.message = msg + (playerIdx === 0 ? "，你贏了！" : `，${who} 贏了！`);
+      return true;
+    }
+
+    if (hand.length === 1 && playerIdx !== 0) {
+      const forgetChance = this.difficulty === "easy" ? 0.8 : (this.difficulty === "hard" ? 0 : 0.3);
+      if (Math.random() >= forgetChance) {
+        this.message = msg + "，UNO!";
+      } else {
+        this.unoPending = playerIdx;
+        this.message = msg + `（${who} 忘記喊 UNO！快按 UNO! 抓）`;
+      }
+    }
+
+    this.currentPlayer = this.nextIndex();
+
+    if (this.difficulty === "easy" && playerIdx !== 0 &&
+        (card.value === "+2" || card.value === "Wild+4") &&
+        this.pendingDraw > 0 && this.currentPlayer === 0) {
+      const count = this.pendingDraw;
+      this.drawFromPile(playerIdx, count);
+      this.pendingDraw = 0;
+      this.mustDraw = false;
+      this.currentPlayer = 0;
+      this.message = `奶龍無敵！反彈 ${count} 張給奶龍 ${playerIdx}`;
+      this.lastAction = { kind: "play", player: playerIdx, card, dragonBlock: { victim: playerIdx, count } };
+    }
+    return true;
+  }
+
+  drawFromPile(playerIdx, count = 1, boost = false) {
+    let drawn = 0;
+    for (let i = 0; i < count; i++) {
+      if (this.drawPile.length === 0) this.reshuffle();
+      if (this.drawPile.length > 0) {
+        let card = null;
+        if (boost && Math.random() < 0.75) {
+          const idx = this.drawPile.findIndex(c => this.canPlay(c));
+          if (idx >= 0) card = this.drawPile.splice(idx, 1)[0];
+        }
+        if (!card) card = this.drawPile.pop();
+        this.hands[playerIdx].push(card);
+        drawn++;
+      }
+    }
+    this.lastAction = { kind: "draw", player: playerIdx, count: drawn };
+    return drawn;
+  }
+
+  reshuffle() {
+    if (this.discardPile.length <= 1) return;
+    const top = this.discardPile.pop();
+    this.drawPile = [...this.discardPile];
+    for (let i = this.drawPile.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [this.drawPile[i], this.drawPile[j]] = [this.drawPile[j], this.drawPile[i]];
+    }
+    this.discardPile = [top];
+  }
+
+  playerDraw() {
+    if (this.gameOver || this.currentPlayer !== 0) return;
+    if (this.mustDraw && this.pendingDraw > 0) {
+      const n = this.pendingDraw;
+      this.drawFromPile(0, n, false);
+      this.message = `你抽了 ${n} 張牌`;
+      this.pendingDraw = 0; this.mustDraw = false;
+      this.currentPlayer = this.nextIndex();
+    } else {
+      this.drawFromPile(0, 1, this.difficulty === "easy");
+      this.message = "你抽了 1 張牌";
+      this.currentPlayer = this.nextIndex();
+    }
+  }
+
+  sortHand(playerIdx = 0) {
+    const cOrd = { red: 0, yellow: 1, green: 2, blue: 3, black: 4 };
+    const vOrd = { "0":0,"1":1,"2":2,"3":3,"4":4,"5":5,"6":6,"7":7,"8":8,"9":9, Skip:10, Reverse:11, "+2":12, Wild:13, "Wild+4":14 };
+    this.hands[playerIdx].sort((a, b) => (cOrd[a.color] - cOrd[b.color]) || (vOrd[a.value] - vOrd[b.value]));
+  }
+
+  aiPlay(playerIdx) {
+    if (this.difficulty === "easy") aiPlayEasy(this, playerIdx);
+    else if (this.difficulty === "hard") aiPlayHard(this, playerIdx);
+    else aiPlayNormal(this, playerIdx);
+  }
+}
