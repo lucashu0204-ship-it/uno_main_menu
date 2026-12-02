@@ -1,0 +1,106 @@
+// UNOApp 主體：狀態、計時器；其餘功能由 Mixin 組合進來
+import { applyMixins } from '../utils/mixin.js';
+
+import { ScreensMixin } from './screens.js';
+import { GameplayMixin } from './gameplay.js';
+import { EffectsMixin } from './effects.js';
+import { InputMixin } from './input.js';
+import { EmotesMixin } from './emotes.js';
+import { RenderMixin } from './render.js';
+export class UNOApp {
+  constructor() {
+    this.themeName = "朱漆茶室";
+    this.screen = "menu";
+    this.game = null;
+    this.btns = [];
+    this.ovBtns = [];
+    this.modal = null;
+    this.busy = false;
+    this.selectedIdx = null;
+    this.selectedTime = 0;
+    this.inputLockUntil = 0;
+    this.handLayout = null;
+    this.handPos = {};
+    this.holdTop = false;
+    this.ovColor = null;
+    this.ovHide = null;
+    this.flashIdx = null;
+    this.flashTimer = 0;
+    this.anims = [];
+    this.popups = [];
+    this.parts = [];
+    this.vicT0 = 0;
+    this.unoTimer = null;
+    this.aiTimer = null;
+    this.turnTimer = null;
+    this.turnDeadline = 0;
+    this.pendingWildIdx = null;
+    this.emotes = [];
+    this.emoteMenuOpen = false;
+    this.emoteCdUntil = 0;
+    this.showMainMenu();
+    this.openChangelog();
+    requestAnimationFrame(() => this.loop());
+  }
+
+  lockInput(ms = 240) { this.inputLockUntil = performance.now() + ms; }
+
+  recalcLayout() {
+    if (this.screen === "menu") this.buildMenuButtons();
+    else if (this.screen === "mode") this.buildModeButtons();
+    else if (this.screen === "game") this.setupGameButtons();
+    if (this.modal === "changelog") this.openChangelog();
+    else if (this.modal === "notice") this.openNotice();
+    else if (this.modal === "confirmQuit") this.openConfirmQuit();
+    else if (this.modal === "settings") this.buildSettingsBtns();
+    else if (this.modal === "color") this.askColor(this.pendingWildIdx);
+    else if (this.modal === "result") this.buildResultBtns();
+    else if (this.modal === "difficulty") this.showDifficultySelect();
+  }
+
+  clearGameTimers() {
+    if (this.unoTimer) { clearTimeout(this.unoTimer); this.unoTimer = null; }
+    if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+    if (this.turnTimer) { clearTimeout(this.turnTimer); this.turnTimer = null; }
+    this.turnDeadline = 0;
+  }
+
+  clearTurnTimer() {
+    if (this.turnTimer) { clearTimeout(this.turnTimer); this.turnTimer = null; }
+    this.turnDeadline = 0;
+  }
+
+  startTurnTimer() {
+    this.clearTurnTimer();
+    const g = this.game;
+    if (!g || g.gameOver || g.difficulty !== "hard") return;
+    if (g.currentPlayer !== 0) return;
+    if (this.screen !== "game") return;
+    if (this.modal) return;
+    this.turnDeadline = performance.now() + 10000;
+    this.turnTimer = setTimeout(() => {
+      this.turnTimer = null;
+      this.turnDeadline = 0;
+      if (!this.game || this.game.gameOver || this.screen !== "game") return;
+      if (this.game.currentPlayer !== 0 || this.modal) return;
+      this.game.message = "10 秒未出牌，自動抽 1 張";
+      this.onPlayerDraw();
+    }, 10000);
+  }
+
+  resumeTurnTimer() {
+    if (this.screen !== "game") return;
+    if (!this.game || this.game.gameOver) return;
+    if (this.game.currentPlayer !== 0) return;
+    if (this.game.difficulty !== "hard") return;
+    if (this.modal) return;
+    this.startTurnTimer();
+  }
+
+  canAct() {
+    return this.game && this.screen === "game" && this.game.currentPlayer === 0 &&
+      !this.game.gameOver && !this.busy && !this.modal;
+  }
+}
+
+applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin);

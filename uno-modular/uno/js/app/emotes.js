@@ -1,0 +1,130 @@
+// 語錄表情：選單、AI 回應、氣泡繪製
+import { sfx } from '../audio/sfx.js';
+import { DRAGON_GOLD, EMOTES, NAILONG_OBJ } from '../config/constants.js';
+import { W, getOppPos } from '../config/layout.js';
+import { T } from '../config/theme.js';
+import { ctx } from '../core/canvas.js';
+import { rrect, text2 } from '../render/primitives.js';
+import { blend, easeOutBack, easeOutCubic } from '../utils/math.js';
+
+export class EmotesMixin {
+  toggleEmoteMenu() {
+    if (!this.game || this.game.gameOver || this.modal) return;
+    sfx.play("click");
+    this.emoteMenuOpen = !this.emoteMenuOpen;
+  }
+
+  sendEmote(playerIdx, emoteObj, customText = null) {
+    // 語錄覆寫只保留在 AI 端（AI 的「我才是奶龍」「菜就多練」由 customText 傳入），玩家按什麼就顯示什麼
+    const text = customText || emoteObj.text;
+    const isDragon = text.includes("奶龍");
+    sfx.play(isDragon ? "nailong" : "emote");
+    this.emotes = this.emotes.filter(e => e.player !== playerIdx);
+    this.emotes.push({
+      player: playerIdx, stamp: emoteObj.stamp, text,
+      bg: isDragon ? DRAGON_GOLD : emoteObj.bg,
+      fg: isDragon ? "#9e2520" : emoteObj.fg,
+      isDragon, t0: performance.now(), dur: 2400
+    });
+    if (playerIdx === 0) {
+      this.emoteMenuOpen = false;
+      this.emoteCdUntil = performance.now() + 2500;
+      this.triggerAiEmoteReply(emoteObj);
+    }
+  }
+
+  triggerAiEmoteReply(playerEmote) {
+    const g = this.game;
+    if (!g || g.gameOver) return;
+
+    if (g.difficulty === "easy") {
+      [1, 2, 3].forEach(p => {
+        if (Math.random() < 0.7) {
+          const delay = 550 + Math.random() * 1100;
+          setTimeout(() => {
+            if (this.game === g && !g.gameOver) this.sendEmote(p, NAILONG_OBJ, "我才是奶龍");
+          }, delay);
+        }
+      });
+      return;
+    }
+
+    [1, 2, 3].forEach(p => {
+      const delay = 550 + Math.random() * 1100;
+      if (playerEmote.id === "nailong") {
+        if (Math.random() < 0.70) {
+          setTimeout(() => {
+            if (this.game === g && !g.gameOver) this.sendEmote(p, NAILONG_OBJ, "我才是奶龍");
+          }, delay);
+        }
+      } else if (Math.random() < 0.45) {
+        let replyPool = ["tea", "thanks", "bring"];
+        if (playerEmote.id === "noob" || playerEmote.id === "train") replyPool = ["noob", "train", "bring"];
+        else if (playerEmote.id === "hurry") replyPool = ["mercy", "noob", "train"];
+        else if (playerEmote.id === "gg") replyPool = ["oops", "mercy", "train"];
+        const pickId = replyPool[Math.floor(Math.random() * replyPool.length)];
+        const pickObj = EMOTES.find(e => e.id === pickId);
+        setTimeout(() => {
+          if (this.game === g && !g.gameOver) this.sendEmote(p, pickObj);
+        }, delay);
+      }
+    });
+  }
+
+  renderEmotes(now) {
+    const g = this.game;
+    const oppPos = getOppPos();
+    this.emotes = this.emotes.filter(e => {
+      const t = (now - e.t0) / e.dur;
+      if (t >= 1) return false;
+      const pop = easeOutBack(Math.min(t / 0.18, 1));
+      const alpha = t < 0.78 ? 1 : 1 - (t - 0.78) / 0.22;
+      let bx = W / 2, by = 435;
+      if (e.player === 1) { bx = oppPos[1][0] + 150; by = oppPos[1][1] - 55; }
+      else if (e.player === 2) { bx = oppPos[2][0] + 185; by = oppPos[2][1] + 10; }
+      else if (e.player === 3) { bx = oppPos[3][0] - 150; by = oppPos[3][1] - 55; }
+      else if (e.player === 0) { bx = W / 2; by = 400; }
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.translate(bx, by - 12 * easeOutCubic(t));
+      ctx.scale(pop, pop);
+
+      const bw = Math.max(138, e.text.length * 22 + 58), bh = 46;
+      const fill = e.isDragon ? "#fff3b0" : T.PAPER;
+      const stroke = e.isDragon ? T.SHU : T.GOLD;
+      rrect(ctx, -bw / 2, -bh / 2, bw / 2, bh / 2, 10, fill, stroke, 2.5);
+      rrect(ctx, -bw / 2 + 8, -14, -bw / 2 + 36, 14, 5, e.bg, T.GOLD_DARK, 1);
+      text2(ctx, -bw / 2 + 22, 0, e.stamp, 15, e.fg, null);
+      text2(ctx, 14, 0, e.text, 17, T.INK, null);
+      ctx.restore();
+      return true;
+    });
+
+    const emBtn = this.btns.find(b => b.id === "emote");
+    if (emBtn && g) {
+      const cdLeft = Math.ceil((this.emoteCdUntil - now) / 1000);
+      emBtn.disabled = g.gameOver || cdLeft > 0;
+      emBtn.text = cdLeft > 0 ? `冷卻 ${cdLeft}s` : "💬 語錄";
+    }
+
+    if (!this.emoteMenuOpen) return;
+    const mx1 = 36, my1 = 178, cols = 3, cw = 148, ch = 50, gap = 8;
+    const mw = cols * cw + (cols + 1) * gap;
+    const mh = 4 * ch + 5 * gap + 34;
+    rrect(ctx, mx1, my1, mx1 + mw, my1 + mh, 12, T.WOOD, T.GOLD, 2);
+    text2(ctx, mx1 + mw / 2, my1 + 18, "選擇茶室語錄", 15, T.GOLD, null);
+    EMOTES.forEach((em, idx) => {
+      const r = Math.floor(idx / cols), c = idx % cols;
+      const bx = mx1 + gap + c * (cw + gap);
+      const by = my1 + 34 + gap + r * (ch + gap);
+      rrect(ctx, bx, by, bx + cw, by + ch, 8, blend(T.LACQUER_IN, T.WOOD, 0.4), T.GOLD_DARK, 1.5);
+      rrect(ctx, bx + 8, by + 11, bx + 36, by + 39, 5, em.bg, null);
+      text2(ctx, bx + 22, by + 25, em.stamp, 15, em.fg, null);
+      text2(ctx, bx + 44, by + 25, em.text, 15, T.PAPER, null, "left");
+    });
+    const cx = mx1 + gap + 2 * (cw + gap), cy = my1 + 34 + gap + 3 * (ch + gap);
+    rrect(ctx, cx, cy, cx + cw, cy + ch, 8, T.SHU, T.GOLD_DARK, 1.5);
+    text2(ctx, cx + cw / 2, cy + ch / 2, "關閉選單", 15, T.PAPER, null);
+  }
+}

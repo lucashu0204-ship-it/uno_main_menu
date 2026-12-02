@@ -1,0 +1,9 @@
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+html, body { position: fixed; inset: 0; width: 100%; height: 100%; background: #101814; overflow: hidden; display: flex; align-items: center; justify-content: center; font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK TC", "Microsoft JhengHei", serif; touch-action: none; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#rotate-tip { display: none; position: fixed; inset: 0; background: rgba(16, 24, 20, 0.98); color: #f3ead8; z-index: 999; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+#rotate-tip .icon { font-size: 64px; margin-bottom: 18px; color: #d4af37; animation: tilt 1.8s infinite ease-in-out; }
+#rotate-tip h2 { color: #d4af37; font-size: 24px; margin-bottom: 12px; letter-spacing: 2px; }
+#rotate-tip p { color: #a39887; font-size: 16px; line-height: 1.6; }
+@keyframes tilt { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-90deg); } }
+@media screen and (orientation: portrait) { #rotate-tip { display: flex; } }
