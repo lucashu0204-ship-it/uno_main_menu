@@ -4,7 +4,7 @@ import { COLOR_HEX, DRAGON_GOLD, H } from '../config/constants.js';
 import { W } from '../config/layout.js';
 import { T, THEMES, setTheme } from '../config/theme.js';
 import { UNOGame } from '../game/UNOGame.js';
-import { toggleFullscreen } from '../utils/fullscreen.js';
+import { canFullscreen, toggleFullscreen } from '../utils/fullscreen.js';
 
 export class ScreensMixin {
   buildMenuButtons() {
@@ -12,11 +12,12 @@ export class ScreensMixin {
     this.btns = [
       { cx: lx, cy: 452, w: 340, h: 66, text: "開始遊戲", style: "solid", color: T.SHU, px: 26, disabled: false, cmd: () => { sfx.play("click"); this.showModeSelect(); } },
       { cx: lx, cy: 534, w: 340, h: 56, text: "設定與主題", style: "ghost", px: 21, disabled: false, cmd: () => { sfx.play("click"); this.openSettings(); } },
-      { cx: W - 82, cy: 42, w: 120, h: 44, hitW: 130, hitH: 58, text: "全螢幕", style: "ghost", px: 17, disabled: false, cmd: () => { sfx.play("click"); toggleFullscreen(); } }
+      { cx: W - 82, cy: 42, w: 120, h: 44, hitW: 130, hitH: 58, text: "全螢幕", style: "ghost", px: 17, disabled: !canFullscreen(), cmd: () => { sfx.play("click"); toggleFullscreen(); } }
     ];
   }
 
   showMainMenu() {
+    this.leaveOnline();
     this.clearGameTimers();
     this.screen = "menu"; this.modal = null; this.game = null;
     this.selectedIdx = null; this.busy = false;
@@ -28,12 +29,13 @@ export class ScreensMixin {
   buildModeButtons() {
     this.btns = [
       { cx: W / 2 - 215, cy: 365, w: 380, h: 250, text: "單機遊戲", sub: "選擇三檔難度（奶龍 / 普通 / 困難）", style: "card", color: T.SHU, px: 34, disabled: false, cmd: () => { sfx.play("click"); this.showDifficultySelect(); } },
-      { cx: W / 2 + 215, cy: 365, w: 380, h: 250, text: "多人連線", sub: "線上配對與好友開房（未開發）", badge: "未開發", style: "card", color: "#2b5b7e", px: 34, disabled: false, cmd: () => this.openNotice() },
+      { cx: W / 2 + 215, cy: 365, w: 380, h: 250, text: "多人連線", sub: "建立房間與好友對戰（最多 4 人）", style: "card", color: "#2b5b7e", px: 34, disabled: false, cmd: () => { sfx.play("click"); this.showOnlineMenu(); } },
       { cx: W / 2, cy: 580, w: 240, h: 56, text: "返回主選單", style: "ghost", px: 20, disabled: false, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
     ];
   }
 
   showModeSelect() {
+    this.leaveOnline();
     this.clearGameTimers();
     this.screen = "mode"; this.modal = null; this.busy = false; this.game = null;
     this.selectedIdx = null; this.ovBtns = []; this.anims = []; this.popups = []; this.parts = [];
@@ -67,7 +69,7 @@ export class ScreensMixin {
 
   setupGameButtons() {
     this.btns = [
-      { id: "full",     cx: W - 268, cy: 31,  w: 96,  h: 42, hitW: 104, hitH: 58, text: "全螢幕", style: "ghost", px: 16, disabled: false, cmd: () => { sfx.play("click"); toggleFullscreen(); } },
+      { id: "full",     cx: W - 268, cy: 31,  w: 96,  h: 42, hitW: 104, hitH: 58, text: "全螢幕", style: "ghost", px: 16, disabled: !canFullscreen(), cmd: () => { sfx.play("click"); toggleFullscreen(); } },
       { id: "settings", cx: W - 162, cy: 31,  w: 96,  h: 42, hitW: 104, hitH: 58, text: "設定",   style: "ghost", px: 16, disabled: false, cmd: () => { sfx.play("click"); this.openSettings(); } },
       { id: "menu",     cx: W - 58,  cy: 31,  w: 96,  h: 42, hitW: 104, hitH: 58, text: "主選單", style: "ghost", px: 16, disabled: false, cmd: () => { sfx.play("click"); this.onRequestMainMenu(); } },
       { id: "sort",     cx: 112,     cy: 576, w: 166, h: 46, hitW: 176, hitH: 52, text: "理牌",   style: "ghost", px: 18, disabled: false, cmd: () => this.onSortHand() },
@@ -155,6 +157,10 @@ export class ScreensMixin {
   }
 
   buildResultBtns() {
+    if (this.online) {
+      this.ovBtns = [{ cx: W / 2, cy: H / 2 + 152, w: 230, h: 60, text: "回主選單", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }];
+      return;
+    }
     const diff = this.game ? this.game.difficulty : "normal";
     this.ovBtns = [
       { cx: W / 2 - 135, cy: H / 2 + 152, w: 230, h: 60, text: "再來一局", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.startNewGame(diff); } },

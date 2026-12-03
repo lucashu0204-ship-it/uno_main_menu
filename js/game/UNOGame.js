@@ -4,8 +4,10 @@ import { Card, createDeck } from './Card.js';
 import { aiPlayEasy, aiPlayHard, aiPlayNormal } from './ai.js';
 
 export class UNOGame {
-  constructor(numPlayers = 4, difficulty = "normal") {
+  constructor(numPlayers = 4, difficulty = "normal", { humans = [0], names = null } = {}) {
     this.numPlayers = numPlayers;
+    this.humans = new Set(humans);   // 真人座位；其餘座位由 AI 操作
+    this.names = names;              // 多人模式：各座位顯示名稱（單機為 null，沿用「你 / 對手 N」）
     this.difficulty = difficulty;
     this.hands = Array.from({ length: numPlayers }, () => []);
     this.drawPile = [];
@@ -76,6 +78,14 @@ export class UNOGame {
     }
   }
 
+  isHuman(seat) { return this.humans.has(seat); }
+
+  nameOf(seat) {
+    if (this.names) return this.names[seat];
+    if (seat === 0) return "你";
+    return this.difficulty === "easy" ? `奶龍 ${seat}` : `對手 ${seat}`;
+  }
+
   nextIndex(from = this.currentPlayer) { return (from + this.direction + this.numPlayers) % this.numPlayers; }
 
   topCard() { return this.discardPile[this.discardPile.length - 1]; }
@@ -96,13 +106,13 @@ export class UNOGame {
     if (cardIdx < 0 || cardIdx >= hand.length) return false;
     const card = hand[cardIdx];
     if (!this.canPlay(card)) { this.message = "這張牌不能出！"; return false; }
-    if (this.unoPending === playerIdx && playerIdx !== 0) this.unoPending = null;
+    if (this.unoPending === playerIdx && !this.isHuman(playerIdx)) this.unoPending = null;
 
     hand.splice(cardIdx, 1);
     this.discardPile.push(card);
     this.colorPlayed[card.color] = (this.colorPlayed[card.color] || 0) + 1;
 
-    const who = playerIdx === 0 ? "你" : (this.difficulty === "easy" ? `奶龍 ${playerIdx}` : `對手 ${playerIdx}`);
+    const who = this.nameOf(playerIdx);
     let msg = `${who} 出了 ${card.name()}`;
 
     if (card.isWild()) {
@@ -125,11 +135,11 @@ export class UNOGame {
         msg += `，下家抽 ${this.pendingDraw} 張`;
       }
       this.pendingDraw = 0; this.mustDraw = false; this.gameOver = true; this.winner = playerIdx; this.unoPending = null;
-      this.message = msg + (playerIdx === 0 ? "，你贏了！" : `，${who} 贏了！`);
+      this.message = msg + (!this.names && playerIdx === 0 ? "，你贏了！" : `，${who} 贏了！`);
       return true;
     }
 
-    if (hand.length === 1 && playerIdx !== 0) {
+    if (hand.length === 1 && !this.isHuman(playerIdx)) {
       const forgetChance = this.difficulty === "easy" ? 0.8 : (this.difficulty === "hard" ? 0 : 0.3);
       if (Math.random() >= forgetChance) {
         this.message = msg + "，UNO!";
@@ -185,17 +195,18 @@ export class UNOGame {
     this.discardPile = [top];
   }
 
-  playerDraw() {
-    if (this.gameOver || this.currentPlayer !== 0) return;
+  playerDraw(seat = 0) {
+    if (this.gameOver || this.currentPlayer !== seat) return;
+    const who = this.nameOf(seat);
     if (this.mustDraw && this.pendingDraw > 0) {
       const n = this.pendingDraw;
-      this.drawFromPile(0, n, false);
-      this.message = `你抽了 ${n} 張牌`;
+      this.drawFromPile(seat, n, false);
+      this.message = `${who}抽了 ${n} 張牌`;
       this.pendingDraw = 0; this.mustDraw = false;
       this.currentPlayer = this.nextIndex();
     } else {
-      this.drawFromPile(0, 1, this.difficulty === "easy");
-      this.message = "你抽了 1 張牌";
+      this.drawFromPile(seat, 1, this.difficulty === "easy");
+      this.message = `${who}抽了 1 張牌`;
       this.currentPlayer = this.nextIndex();
     }
   }

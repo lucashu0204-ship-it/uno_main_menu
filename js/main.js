@@ -10,6 +10,10 @@ if (window.visualViewport) window.visualViewport.addEventListener("resize", hand
 handleResize();
 
 app = new UNOApp();
+window.__uno = app; // 除錯與測試用
+
+// 安裝為手機 App（PWA）所需：離線快取
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 if (window.PointerEvent) {
   canvas.addEventListener("pointerdown", (e) => {

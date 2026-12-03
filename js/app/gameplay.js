@@ -7,7 +7,7 @@ import { T } from '../config/theme.js';
 export class GameplayMixin {
   onSortHand() {
     if (!this.game || this.modal) return;
-    this.game.sortHand(0); this.selectedIdx = null; sfx.play("play");
+    this.autoSort = true; this.game.sortHand(0); this.selectedIdx = null; sfx.play("play");
   }
 
   onCardTap(idx) {
@@ -34,6 +34,7 @@ export class GameplayMixin {
   }
 
   humanPlay(idx, color) {
+    if (this.online) return this.onlinePlay(idx, color);
     this.clearTurnTimer();
     const g = this.game;
     const pos = this.handPos[idx] || [W / 2 - CW / 2, 540];
@@ -61,6 +62,7 @@ export class GameplayMixin {
 
   onPlayerDraw() {
     if (!this.canAct()) return;
+    if (this.online) { this.selectedIdx = null; if (this.net) this.net.send({ t: "draw" }); return; }
     this.clearTurnTimer();
     const g = this.game;
     this.selectedIdx = null;
@@ -86,6 +88,7 @@ export class GameplayMixin {
   onCallUno() {
     const g = this.game;
     if (!g || g.gameOver || this.modal) return;
+    if (this.online) { if (this.net) this.net.send({ t: "uno" }); return; }
     if (g.unoPending === 0) {
       g.unoPending = null;
       g.message = "UNO！！";

@@ -21,7 +21,7 @@ visit(js / "main.js")
 parts = []
 for p in order:
     code = re.sub(r"^export ", "", IMPORT.sub("", p.read_text(encoding="utf-8")), flags=re.M)
-    parts.append(f"// ===== {p.relative_to(js).as_posix()} =====\n{code.strip()}")
+    parts.append(f"// ===== {p.relative_to(root).as_posix()} =====\n{code.strip()}")
 bundle = "(() => {\n" + "\n\n".join(parts) + "\n})();"
 
 html = (root / "index.html").read_text(encoding="utf-8")

@@ -1,0 +1,100 @@
+// 無伺服器多人整合測試：真正的客戶端 UI（房主）+ P2PClient（朋友）+ 假的 PeerJS + 真正的 Room
+// 流程：主選單 → 多人連線 → 建房 → 朋友以代碼加入 → 開始 → 語錄 → 打完整局 → 結算 → 房主離開（朋友收到斷線）
+import { EMOTES } from '../js/config/constants.js';
+
+// ---- 假的 PeerJS（同一個行程內互連）----
+const peers = new Map();
+class Emitter {
+  constructor() { this.h = {}; }
+  on(ev, fn) { (this.h[ev] ||= []).push(fn); }
+  emit(ev, ...a) { (this.h[ev] || []).forEach((f) => f(...a)); }
+}
+class FakeConn extends Emitter {
+  send(d) { setTimeout(() => this.remote.emit('data', d), 0); }
+  close() { if (this.dead) return; this.dead = this.remote.dead = true; setTimeout(() => { this.emit('close'); this.remote.emit('close'); }, 0); }
+}
+class FakePeer extends Emitter {
+  constructor(id) {
+    super(); this.id = id || 'anon' + Math.random(); this.conns = [];
+    if (peers.has(this.id)) setTimeout(() => this.emit('error', { type: 'unavailable-id' }), 0);
+    else { peers.set(this.id, this); setTimeout(() => this.emit('open', this.id), 0); }
+  }
+  connect(id) {
+    const target = peers.get(id), a = new FakeConn(), b = new FakeConn(); a.remote = b; b.remote = a;
+    if (!target) { setTimeout(() => this.emit('error', { type: 'peer-unavailable' }), 0); return a; }
+    this.conns.push(a); target.conns.push(b);
+    setTimeout(() => { target.emit('connection', b); a.emit('open'); b.emit('open'); }, 0);
+    return a;
+  }
+  destroy() { peers.delete(this.id); this.conns.forEach((c) => c.close()); }
+  reconnect() {}
+}
+
+const deep = () => new Proxy(function () {}, { get: (t, p) => (p === Symbol.toPrimitive ? () => 0 : deep()), apply: () => deep(), set: () => true });
+const handlers = {}; let frame = null; const errors = [];
+const canvas = { getContext: () => deep(), addEventListener: (n, f) => (handlers[n] = f), getBoundingClientRect: () => ({ left: 0, top: 0, width: 1360, height: 720 }) };
+Object.assign(globalThis, {
+  window: globalThis, document: { getElementById: () => canvas, documentElement: {}, createElement: () => ({ getContext: () => deep() }) },
+  innerWidth: 1360, innerHeight: 720, devicePixelRatio: 1, PointerEvent: function () {}, addEventListener() {},
+  requestAnimationFrame: (f) => { frame = f; }, location: { protocol: 'https:', host: 'test' }, Peer: FakePeer, prompt: () => '測試員',
+});
+const { P2PClient } = await import('../js/net/p2p.js');
+const { NetGame } = await import('../js/net/NetGame.js');
+await import('../js/main.js');
+const app = globalThis.__uno;
+const tick = () => { const f = frame; frame = null; try { f && f(performance.now()); } catch (e) { errors.push(e); } };
+setInterval(tick, 16);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const click = async (x, y) => { await sleep(320); handlers.pointerdown({ preventDefault() {}, isPrimary: true, clientX: x, clientY: y }); };
+const until = async (fn, ms = 3000) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await sleep(10); return fn(); };
+let fails = 0; const check = (ok, msg) => { if (!ok) { console.error('FAIL:', msg); fails++; } };
+
+await click(680, 532); await click(408, 452);            // 進入茶室 → 開始遊戲
+await click(895, 365);                                    // 多人連線
+check(app.modal === 'online', '應開啟多人連線選單');
+await click(680, 375);                                    // 建立房間（房主）
+check(await until(() => app.modal === 'lobby'), '房主應進入大廳');
+check(/^[A-Z]{4}$/.test(app.roomCode) && peers.has('uno-washi-' + app.roomCode), '房間代碼應等於 peer id');
+
+// 朋友：先試不存在的代碼，再用正確代碼加入，之後自動出牌
+let bad = null; try { await new P2PClient(() => {}, () => {}, { host: false, code: 'ZZZZ' }).connect(); } catch (e) { bad = e.message; }
+check(bad === '找不到房間', '不存在的房間應回報找不到：' + bad);
+const gmsgs = []; let guestClosed = false; const gg = new NetGame();
+const guest = new P2PClient((m) => {
+  gmsgs.push(m);
+  if (m.t === 'state' && !m.gameOver && m.currentPlayer === m.seat) {      // 朋友自動出牌
+    gg.apply(m); const i = gg.hands[0].findIndex((c) => gg.canPlay(c));
+    setTimeout(() => guest.send(i >= 0 ? { t: 'play', idx: i, color: 'blue' } : { t: 'draw' }), 5);
+  }
+}, () => { guestClosed = true; }, { host: false, code: app.roomCode });
+await guest.connect(); guest.send({ t: 'join', code: app.roomCode, name: '朋友' });
+check(await until(() => app.lobby && app.lobby.filter(Boolean).length === 2), '大廳應顯示 2 位玩家');
+check(gmsgs.some((m) => m.t === 'joined' && m.seat === 1), '朋友應取得 1 號座位');
+
+await click(555, 558);                                    // 房主開始遊戲
+check(await until(() => app.screen === 'game' && app.game), '房主應進入牌桌');
+check(await until(() => gmsgs.some((m) => m.t === 'state')), '朋友應收到狀態');
+check(app.game.hands.every((h) => h.length === 7), '四家各 7 張');
+check(!gmsgs.filter((m) => m.t === 'state').some((m) => 'hands' in m), '朋友的視角不應含他人手牌');
+app.sendEmote(0, EMOTES[0]);
+check(await until(() => app.emotes.length > 0), '語錄應顯示');
+check(await until(() => gmsgs.some((m) => m.t === 'emote')), '朋友應收到語錄');
+
+const t0 = Date.now();
+while (Date.now() - t0 < 60000 && app.modal !== 'result') {
+  const g = app.game;
+  if (g.currentPlayer === 0 && !g.gameOver && !app.modal) {
+    const i = g.hands[0].findIndex((c) => g.canPlay(c));
+    if (i >= 0) app.humanPlay(i, 'red'); else app.onPlayerDraw();
+    if (Math.random() < 0.3 && g.unoPending !== null) app.onCallUno();
+  }
+  await sleep(15);
+}
+check(app.modal === 'result', '應顯示結算');
+check(await until(() => gmsgs.filter((m) => m.t === 'state').at(-1)?.gameOver), '朋友也應收到結束狀態');
+await click(680, 512);                                    // 房主回主選單
+check(app.screen === 'menu' && !app.online, '房主應回到主選單');
+check(await until(() => guestClosed), '房主離開後朋友應收到斷線');
+check(errors.length === 0, '不應有例外：' + errors.map((e) => e.stack).join('\n'));
+console.log(`P2P online test ${fails ? 'FAILED' : 'OK'}（朋友收到 ${gmsgs.length} 則訊息）`);
+process.exit(fails ? 1 : 0);

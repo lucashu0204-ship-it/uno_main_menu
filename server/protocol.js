@@ -1,0 +1,52 @@
+// 訊息分派：與傳輸層（ws）無關，index.js 與測試都透過它操作房間
+import { Room } from './Room.js';
+
+export function createHub(roomOpts = {}, { codeFn = null } = {}) {   // codeFn：P2P 房主指定房間代碼
+  const rooms = new Map();    // code -> Room
+  const clients = new Map();  // clientId -> { sendRaw, room }
+  const send = (id, msg) => { const c = clients.get(id); if (c) c.sendRaw(JSON.stringify(msg)); };
+  const newCode = codeFn || (() => {
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    for (;;) {
+      const c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join('');
+      if (!rooms.has(c)) return c;
+    }
+  });
+
+  function connect(sendRaw) {
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const me = { sendRaw, room: null };
+    clients.set(id, me);
+    return {
+      message(raw) {
+        let m; try { m = JSON.parse(raw); } catch { return; }
+        if (!m || typeof m.t !== 'string') return;
+        const room = me.room;
+        switch (m.t) {
+          case 'create': case 'join': {
+            if (room) return;
+            let r;
+            if (m.t === 'create') {
+              const code = newCode(); r = new Room(code, send, roomOpts);
+              r.onClose = () => rooms.delete(code); rooms.set(code, r);
+            } else {
+              r = rooms.get(String(m.code || '').toUpperCase());
+              if (!r) return send(id, { t: 'error', msg: '找不到房間' });
+            }
+            me.room = r; r.join(id, m.name);
+            if (r.seatOf(id) < 0) me.room = null;
+            break;
+          }
+          case 'start': room?.start(id); break;
+          case 'play': if (Number.isInteger(m.idx)) room?.play(id, m.idx, m.color); break;
+          case 'draw': room?.draw(id); break;
+          case 'uno': room?.uno(id); break;
+          case 'emote': room?.emote(id, m.id); break;
+          case 'leave': room?.leave(id); me.room = null; break;
+        }
+      },
+      close() { me.room?.leave(id); clients.delete(id); },
+    };
+  }
+  return { connect, rooms, clients };
+}

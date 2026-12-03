@@ -139,7 +139,7 @@ export class RenderMixin {
       }
       tt = base;
     } else {
-      const oppName = g.difficulty === "easy" ? `奶龍 ${g.currentPlayer}` : `對手 ${g.currentPlayer}`;
+      const oppName = g.nameOf(g.currentPlayer);
       tt = `${diffLabel} · ${oppName} 思考中…`;
       tc = T.MUTED;
     }
@@ -174,7 +174,7 @@ export class RenderMixin {
 
     if ([1, 2, 3].includes(g.unoPending) && !g.gameOver) {
       rrect(ctx, W / 2 - 200, 442, W / 2 + 200, 472, 7, "#3b2610", T.GOLD, 2);
-      text2(ctx, W / 2, 457, `對手 ${g.unoPending} 忘喊 UNO！快點 UNO! 抓`, 16, T.GOLD, null);
+      text2(ctx, W / 2, 457, `${g.nameOf(g.unoPending)} 忘喊 UNO！快點 UNO! 抓`, 16, T.GOLD, null);
     } else if (g.unoPending === 0 && !g.gameOver) {
       rrect(ctx, W / 2 - 170, 442, W / 2 + 170, 472, 7, "#3d1514", T.SHU, 2);
       text2(ctx, W / 2, 457, "快點擊右下角 UNO! 喊聲", 16, "#ffccd5", null);
@@ -215,7 +215,7 @@ export class RenderMixin {
     ctx.beginPath(); ctx.arc(x1 + 30, y1 + 30, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
     const nameColor = isEasy ? "#3b2610" : T.PAPER;
-    const nameText = isEasy ? `奶龍 ${p}` : `對手 ${p}`;
+    const nameText = g.nameOf(p);
     text2(ctx, x1 + 30, y1 + 30, isEasy ? "龍" : String(p), 19, nameColor, null);
     text2(ctx, x1 + 58, y1 + 30, nameText, 18, isEasy ? DRAGON_GOLD : T.PAPER, null, "left");
     text2(ctx, x2 - 16, y1 + 30, `${count} 張`, 17, active ? (isEasy ? DRAGON_GOLD : T.GOLD) : T.MUTED, null, "right", UI_FONT, "normal");
@@ -284,13 +284,16 @@ export class RenderMixin {
     ctx.fillRect(0, 0, W, H);
 
     let mw = 560, mh = 520, title = "", border = T.GOLD;
-    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v3.8.0"; }
+    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v3.9.0"; }
     else if (this.modal === "notice") { mw = 500; mh = 270; title = "多人連線"; }
     else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "返回主選單"; border = T.SHU; }
     else if (this.modal === "color") { mw = 600; mh = 300; title = "選擇下一個顏色"; }
     else if (this.modal === "settings") { mw = 560; mh = 520; title = "設定與和風主題"; }
     else if (this.modal === "result") { mw = 700; mh = 430; border = this.game.winner === 0 ? T.GOLD : T.MUTED; }
     else if (this.modal === "difficulty") { mw = 820; mh = 460; title = "選擇難度"; }
+    else if (this.modal === "online") { mw = 560; mh = 400; title = "多人連線"; }
+    else if (this.modal === "lobby") { mw = 640; mh = 500; title = `房間 ${this.roomCode}`; }
+    else if (this.modal === "netinfo") { mw = 520; mh = 270; title = "多人連線"; }
 
     const x1 = W / 2 - mw / 2, y1 = H / 2 - mh / 2, x2 = W / 2 + mw / 2, y2 = H / 2 + mh / 2;
     rrect(ctx, x1 + 6, y1 + 10, x2 + 6, y2 + 10, 16, "#080706", null);
@@ -304,18 +307,34 @@ export class RenderMixin {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x1 + 42, y1 + 78); ctx.lineTo(x2 - 42, y1 + 78); ctx.stroke();
       const logs = [
-        "◆ 新增：奶龍模式（超簡單爽局）— 全員奶龍化、開局雙王牌、奶龍無敵反彈",
-        "◆ 新增：困難模式 — 高智商算牌＋狙擊、AI 記牌、10 秒倒數",
-        "◆ 新增：難度選擇面板、狀態欄與結算畫面顯示難度",
+        "◆ 新增：多人連線（開房、代碼加入、電腦補位）",
+        "◆ 新增：手機版，可安裝到主畫面橫向全螢幕遊玩",
+        "◆ 新增：場景大幅美化（燈籠、櫻花、漆器牌桌）",
         "◆ 延續：和風古箏四段 BGM、三套主題、手機滿版觸控"
       ];
       logs.forEach((line, i) => {
         text2(ctx, x1 + 46, y1 + 126 + i * 50, line, 17, T.PAPER, null, "left", UI_FONT, "normal");
       });
-      text2(ctx, W / 2, y1 + 352, "建議點擊右上角「全螢幕」享受最佳對戰體驗！", 16, T.MUTED, null, "center", UI_FONT, "normal");
+      text2(ctx, W / 2, y1 + 352, "iPhone：分享 → 加入主畫面　Android：安裝應用程式", 16, T.MUTED, null, "center", UI_FONT, "normal");
     } else if (this.modal === "notice") {
       text2(ctx, W / 2, y1 + 120, "此功能目前尚未開發完成", 22, T.GOLD, null);
       text2(ctx, W / 2, y1 + 158, "敬請期待後續版本更新！", 16, T.MUTED, null, "center", UI_FONT, "normal");
+    } else if (this.modal === "online") {
+      text2(ctx, W / 2, y1 + 96, "與朋友線上對戰，最多 4 人", 20, T.PAPER, null, "center", UI_FONT, "normal");
+      text2(ctx, W / 2, y1 + 132, "沒坐滿的位置會由電腦補上", 16, T.MUTED, null, "center", UI_FONT, "normal");
+      if (this.netNotice) text2(ctx, W / 2, y1 + 166, this.netNotice, 15, this.connecting ? T.GOLD : "#f4acb7", null, "center", UI_FONT, "normal");
+      if (!window.UNO_SERVER) text2(ctx, W / 2, y1 + 386, "房主需保持畫面開啟，離開會讓所有人斷線", 14, T.MUTED, null, "center", UI_FONT, "normal");
+    } else if (this.modal === "lobby") {
+      for (let i = 0; i < 4; i++) {
+        const p = (this.lobby || [])[i], ry = y1 + 108 + i * 54;
+        rrect(ctx, x1 + 60, ry - 22, x2 - 60, ry + 22, 10, blend(T.WOOD, T.INK, 0.3), T.GOLD_DARK, 1);
+        const label = p ? `${i + 1}. ${p.name}${p.host ? "（房主）" : ""}${i === this.mySeat ? "　← 你" : ""}` : `${i + 1}. 等待玩家加入…`;
+        text2(ctx, x1 + 84, ry, label, 19, p ? T.PAPER : T.MUTED, null, "left", UI_FONT, "normal");
+      }
+      text2(ctx, W / 2, y1 + 346, "把房間代碼告訴朋友，請他們選「加入房間」輸入", 16, T.MUTED, null, "center", UI_FONT, "normal");
+      if (this.netNotice) text2(ctx, W / 2, y1 + 380, this.netNotice, 16, "#f4acb7", null, "center", UI_FONT, "normal");
+    } else if (this.modal === "netinfo") {
+      text2(ctx, W / 2, y1 + 120, this.netNotice, 22, T.GOLD, null);
     } else if (this.modal === "confirmQuit") {
       text2(ctx, W / 2, y1 + 116, "確定要返回主選單嗎？", 24, T.PAPER, null);
       text2(ctx, W / 2, y1 + 158, "目前的對局進度將不會存檔！", 18, "#f4acb7", null, "center", UI_FONT, "normal");
@@ -330,7 +349,7 @@ export class RenderMixin {
       text2(ctx, W / 2, y1 + 322, "牌桌和風主題", 18, T.MUTED, null, "center", UI_FONT, "normal");
     } else if (this.modal === "result") {
       const won = this.game.winner === 0;
-      const sub = won ? "恭喜！你最先把手牌出完了" : `對手 ${this.game.winner} 先出完了手牌，再接再厲！`;
+      const sub = won ? "恭喜！你最先把手牌出完了" : `${this.game.nameOf(this.game.winner)} 先出完了手牌，再接再厲！`;
       const diffFull = DIFF_FULL[this.game.difficulty] || "普通模式";
       text2(ctx, W / 2, y1 + 96, `本局難度：${diffFull}`, 20, this.game.difficulty === "easy" ? DRAGON_GOLD : T.GOLD, null);
       text2(ctx, W / 2, y1 + 278, sub, 22, won ? T.PAPER : T.MUTED, null, "center", UI_FONT, "normal");

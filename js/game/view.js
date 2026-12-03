@@ -1,0 +1,21 @@
+// 多人模式：把遊戲狀態轉成「某個座位看得到的視角」（只含自己的手牌，對手只有張數）
+const pub = (c) => ({ color: c.color, value: c.value });
+
+export function snapshotFor(game, seat) {
+  return {
+    seat,
+    hand: game.hands[seat].map(pub),
+    counts: game.hands.map((h) => h.length),
+    names: game.names,
+    top: pub(game.topCard()),
+    currentColor: game.currentColor,
+    direction: game.direction,
+    currentPlayer: game.currentPlayer,
+    pendingDraw: game.mustDraw ? game.pendingDraw : 0,
+    drawCount: game.drawPile.length,
+    message: game.message,
+    unoPending: game.unoPending,
+    gameOver: game.gameOver,
+    winner: game.winner,
+  };
+}

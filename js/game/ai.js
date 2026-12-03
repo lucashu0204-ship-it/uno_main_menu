@@ -2,7 +2,7 @@
 import { TOTAL_PER_COLOR } from '../config/constants.js';
 
 export function aiPlayNormal(game, playerIdx) {
-  if (game.gameOver || playerIdx === 0) return;
+  if (game.gameOver || game.isHuman(playerIdx)) return;
   const hand = game.hands[playerIdx];
   if (game.mustDraw && game.pendingDraw > 0) {
     for (let i = 0; i < hand.length; i++) {
@@ -10,7 +10,7 @@ export function aiPlayNormal(game, playerIdx) {
     }
     const n = game.pendingDraw;
     game.drawFromPile(playerIdx, n);
-    game.message = `對手 ${playerIdx} 抽了 ${n} 張`;
+    game.message = `${game.nameOf(playerIdx)} 抽了 ${n} 張`;
     game.pendingDraw = 0; game.mustDraw = false;
     game.currentPlayer = game.nextIndex();
     return;
@@ -22,13 +22,13 @@ export function aiPlayNormal(game, playerIdx) {
     game.playCard(playerIdx, i, c.isWild() ? aiChooseColor(hand) : null);
   } else {
     game.drawFromPile(playerIdx, 1);
-    game.message = `對手 ${playerIdx} 抽了 1 張`;
+    game.message = `${game.nameOf(playerIdx)} 抽了 1 張`;
     game.currentPlayer = game.nextIndex();
   }
 }
 
 export function aiPlayEasy(game, playerIdx) {
-  if (game.gameOver || playerIdx === 0) return;
+  if (game.gameOver || game.isHuman(playerIdx)) return;
   const hand = game.hands[playerIdx];
   if (game.mustDraw && game.pendingDraw > 0) {
     for (let i = 0; i < hand.length; i++) {
@@ -36,7 +36,7 @@ export function aiPlayEasy(game, playerIdx) {
     }
     const n = game.pendingDraw;
     game.drawFromPile(playerIdx, n);
-    game.message = `奶龍 ${playerIdx} 抽了 ${n} 張`;
+    game.message = `${game.nameOf(playerIdx)} 抽了 ${n} 張`;
     game.pendingDraw = 0; game.mustDraw = false;
     game.currentPlayer = game.nextIndex();
     return;
@@ -47,13 +47,13 @@ export function aiPlayEasy(game, playerIdx) {
     game.playCard(playerIdx, pick.i, pick.c.isWild() ? aiChooseColorEasy(hand) : null);
   } else {
     game.drawFromPile(playerIdx, 1);
-    game.message = `奶龍 ${playerIdx} 抽了 1 張`;
+    game.message = `${game.nameOf(playerIdx)} 抽了 1 張`;
     game.currentPlayer = game.nextIndex();
   }
 }
 
 export function aiPlayHard(game, playerIdx) {
-  if (game.gameOver || playerIdx === 0) return;
+  if (game.gameOver || game.isHuman(playerIdx)) return;
   const hand = game.hands[playerIdx];
 
   if (game.mustDraw && game.pendingDraw > 0) {
@@ -62,7 +62,7 @@ export function aiPlayHard(game, playerIdx) {
     }
     const n = game.pendingDraw;
     game.drawFromPile(playerIdx, n);
-    game.message = `對手 ${playerIdx} 抽了 ${n} 張`;
+    game.message = `${game.nameOf(playerIdx)} 抽了 ${n} 張`;
     game.pendingDraw = 0; game.mustDraw = false;
     game.currentPlayer = game.nextIndex();
     return;
@@ -75,13 +75,13 @@ export function aiPlayHard(game, playerIdx) {
     if (drawn && game.canPlay(drawn)) {
       game.playCard(playerIdx, hand.length - 1, drawn.isWild() ? aiChooseColorHard(game, hand) : null);
     } else {
-      game.message = `對手 ${playerIdx} 抽了 1 張`;
+      game.message = `${game.nameOf(playerIdx)} 抽了 1 張`;
       game.currentPlayer = game.nextIndex();
     }
     return;
   }
 
-  const playerCount = game.hands[0].length;
+  const playerCount = Math.min(99, ...[...game.humans].map(i => game.hands[i].length));
   const cc = { red: 0, yellow: 0, green: 0, blue: 0 };
   hand.forEach(c => { if (cc[c.color] !== undefined) cc[c.color]++; });
 
@@ -122,7 +122,7 @@ export function aiChooseColorHard(game, hand) {
   const cnt = { red: 0, yellow: 0, green: 0, blue: 0 };
   hand.forEach(c => { if (cnt[c.color] !== undefined) cnt[c.color]++; });
   const colors = ["red", "yellow", "green", "blue"];
-  const playerCount = game.hands[0].length;
+  const playerCount = Math.min(99, ...[...game.humans].map(i => game.hands[i].length));
   let best = colors[0], bestScore = -1e9;
   for (const c of colors) {
     const played = game.colorPlayed[c] || 0;

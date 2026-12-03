@@ -7,11 +7,14 @@ import { EffectsMixin } from './effects.js';
 import { InputMixin } from './input.js';
 import { EmotesMixin } from './emotes.js';
 import { RenderMixin } from './render.js';
+import { OnlineMixin } from './online.js';
 export class UNOApp {
   constructor() {
     this.themeName = "朱漆茶室";
     this.screen = "menu";
     this.game = null;
+    this.online = false; this.net = null; this.lobby = null; this.roomCode = ''; this.mySeat = 0;
+    this.connecting = false; this.netNotice = ''; this.resultShown = false; this.autoSort = false;
     this.btns = [];
     this.ovBtns = [];
     this.modal = null;
@@ -56,6 +59,9 @@ export class UNOApp {
     else if (this.modal === "color") this.askColor(this.pendingWildIdx);
     else if (this.modal === "result") this.buildResultBtns();
     else if (this.modal === "difficulty") this.showDifficultySelect();
+    else if (this.modal === "online") this.showOnlineMenu();
+    else if (this.modal === "lobby") this.showLobby();
+    else if (this.modal === "netinfo") this.showNetInfo(this.netNotice);
   }
 
   clearGameTimers() {
@@ -103,4 +109,4 @@ export class UNOApp {
   }
 }
 
-applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin);
+applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin);

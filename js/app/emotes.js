@@ -14,7 +14,12 @@ export class EmotesMixin {
     this.emoteMenuOpen = !this.emoteMenuOpen;
   }
 
-  sendEmote(playerIdx, emoteObj, customText = null) {
+  sendEmote(playerIdx, emoteObj, customText = null, fromNet = false) {
+    if (this.online && playerIdx === 0 && !fromNet) {   // 多人：交給伺服器廣播，收到回音才顯示
+      if (this.net) this.net.send({ t: "emote", id: emoteObj.id });
+      this.emoteMenuOpen = false; this.emoteCdUntil = performance.now() + 2500;
+      return;
+    }
     // 語錄覆寫只保留在 AI 端（AI 的「我才是奶龍」「菜就多練」由 customText 傳入），玩家按什麼就顯示什麼
     const text = customText || emoteObj.text;
     const isDragon = text.includes("奶龍");
@@ -26,7 +31,7 @@ export class EmotesMixin {
       fg: isDragon ? "#9e2520" : emoteObj.fg,
       isDragon, t0: performance.now(), dur: 2400
     });
-    if (playerIdx === 0) {
+    if (playerIdx === 0 && !this.online) {
       this.emoteMenuOpen = false;
       this.emoteCdUntil = performance.now() + 2500;
       this.triggerAiEmoteReply(emoteObj);
