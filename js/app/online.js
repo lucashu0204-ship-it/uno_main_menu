@@ -85,6 +85,8 @@ export class OnlineMixin {
       }
       case 'error':
         sfx.play('error');
+        // 伺服器拒絕操作時也要解除防連點，否則 busy 會永遠鎖住
+        if (this.screen === 'game') this.busy = false;
         if (this.screen === 'game' && this.game) this.game.message = m.msg;
         else if (!this.roomCode) { this.leaveOnline(); this.netNotice = m.msg; this.showOnlineMenu(); }
         else if (!this.modal) this.showNetInfo(m.msg);
@@ -118,6 +120,8 @@ export class OnlineMixin {
     g.apply(s);
     if (this.autoSort) g.sortHand(0);
     this.turnDeadline = !s.gameOver && g.currentPlayer === 0 && s.turnMs != null ? performance.now() + s.turnMs : 0;
+    // 收到伺服器狀態 → 解除防連點（無論是否 fresh）
+    if (!s.gameOver) this.busy = false;
     if (fresh) {
       this.clearGameTimers();
       this.game = g; this.screen = 'game'; this.modal = null; this.busy = false;
@@ -158,6 +162,7 @@ export class OnlineMixin {
     const pos = this.handPos[idx] || [W / 2 - CW / 2, 540];
     this.pendingStart = [pos[0] + CW / 2, pos[1] + CH / 2];   // 動畫從被點的那張牌飛出
     this.selectedIdx = null;
+    this.busy = true; // 防連點：等伺服器回傳 state / error 再解開
     if (this.net) this.net.send({ t: 'play', idx, color });
   }
 

@@ -40,6 +40,7 @@ export function createHub(roomOpts = {}, { codeFn = null } = {}) {   // codeFnï¼
           case 'start': room?.start(id); break;
           case 'play': if (Number.isInteger(m.idx)) room?.play(id, m.idx, m.color); break;
           case 'draw': room?.draw(id); break;
+          case 'sort': room?.sort(id); break;
           case 'uno': room?.uno(id); break;
           case 'emote': room?.emote(id, m.id); break;
           case 'back': room?.back(id); break;
