@@ -1,17 +1,22 @@
-// 一個房間 = 一局多人 UNO。與網路層無關：用 send(clientId, msg) 回傳訊息，方便測試。
+// 一個房間 = 可連續多局的 UNO（打完可「回到房間」再戰）。與網路層無關：用 send(clientId, msg) 回傳訊息，方便測試。
 import { UNOGame } from '../js/game/UNOGame.js';
 import { snapshotFor } from '../js/game/view.js';
 
 const COLORS = ['red', 'yellow', 'green', 'blue'];
-const BOT_DELAY = 900;       // 電腦出牌間隔（毫秒）
-const UNO_GRACE = 3000;      // 剩一張牌後的喊 UNO 寬限時間
+const BOT_DELAY = 900;               // 電腦出牌間隔（毫秒）
+const UNO_GRACE = 3000;              // 剩一張牌後的喊 UNO 寬限時間
+const TURN_LIMIT = 30000;            // 真人每回合時限
+const MAX_TIMEOUTS = 2;              // 連續超時幾次後由電腦接手
+const IDLE_AFTER_END = 10 * 60000;   // 結束後沒人操作多久關閉房間
 
 export class Room {
-  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE } = {}) {
+  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT } = {}) {
     this.code = code; this.send = send;
-    this.botDelay = botDelay; this.unoGrace = unoGrace;
+    this.botDelay = botDelay; this.unoGrace = unoGrace; this.turnLimit = turnLimit;
     this.seats = Array.from({ length: 4 }, () => null); // { name, clientId, bot }
     this.hostId = null; this.game = null; this.timers = new Set();
+    this.seq = 0; this.lastSeen = null; this.evId = 0; this.ev = null;
+    this.turn = null; this.turnTimer = null; this.timeouts = [0, 0, 0, 0];
   }
 
   get started() { return !!this.game; }
@@ -31,15 +36,16 @@ export class Room {
   leave(clientId) {
     const seat = this.seatOf(clientId);
     if (seat < 0) return;
-    if (!this.started) {
+    if (!this.game || this.game.gameOver) {          // 大廳中或一局已結束：直接離座
       this.seats[seat] = null;
-      if (this.hostId === clientId) this.hostId = this.seats.find((s) => s && !s.bot)?.clientId ?? null;
-      if (this.humanCount() === 0) return this.close();
-      this.broadcastLobby();
-    } else {                                   // 對局中離線：由 AI 接手
+      if (this.hostId === clientId) this.hostId = this.seats.find((s) => s && s.clientId)?.clientId ?? null;
+      if (!this.hostId) return this.close();
+      if (!this.game) this.broadcastLobby();
+    } else {                                           // 對局中離線：由電腦接手
       this.seats[seat] = { ...this.seats[seat], clientId: null, bot: true };
       this.game.humans.delete(seat);
-      if (this.humanCount() === 0) return this.close();
+      if (this.hostId === clientId) this.hostId = this.seats.find((s) => s && s.clientId)?.clientId ?? null;
+      if (!this.hostId) return this.close();
       this.game.message = `${this.game.names[seat]} 離線，由電腦接手`;
       this.advance();
     }
@@ -51,8 +57,23 @@ export class Room {
     this.seats.forEach((s, i) => { if (!s) this.seats[i] = { name: `電腦${i + 1}`, clientId: null, bot: true }; });
     const humans = this.seats.flatMap((s, i) => (s.bot ? [] : [i]));
     this.game = new UNOGame(4, 'normal', { humans, names: this.seats.map((s) => s.name) });
+    this.seq = 0; this.lastSeen = null; this.ev = null; this.timeouts = [0, 0, 0, 0];
     this.game.start();
     this.advance();
+  }
+
+  // 一局結束後「回到房間」：電腦與離線者離座，留下仍連線的玩家，房主可再開一局
+  back(clientId) {
+    if (this.seatOf(clientId) < 0) return;
+    if (this.game && !this.game.gameOver) return this.err(clientId, '對局進行中');
+    if (this.game) {
+      this.timers.forEach(clearTimeout); this.timers.clear();
+      this.game = null; this.ev = null; this.turn = null; this.turnTimer = null;
+      this.seats = this.seats.map((s) => (s && s.clientId ? { name: s.name, clientId: s.clientId, bot: false } : null));
+      if (!this.seats.some((s) => s && s.clientId === this.hostId)) this.hostId = this.seats.find(Boolean)?.clientId ?? null;
+      if (!this.hostId) return this.close();
+    }
+    this.broadcastLobby();
   }
 
   // ---- 玩家指令 ----
@@ -62,12 +83,14 @@ export class Room {
     if (!card) return this.err(clientId, '無效的牌');
     if (card.isWild() && !COLORS.includes(color)) return this.err(clientId, '請指定顏色');
     if (!g.playCard(seat, idx, card.isWild() ? color : null)) return this.advance();
+    this.timeouts[seat] = 0;
     if (!g.gameOver && g.hands[seat].length === 1) {
       g.unoPending = seat;
       this.later(this.unoGrace, () => {
         if (g.unoPending !== seat || g.gameOver) return;
         g.unoPending = null; g.drawFromPile(seat, 2);
         g.message = `${g.nameOf(seat)} 忘了喊 UNO！罰抽 2 張`;
+        this.setEv('penalty', seat);
         this.advance();
       });
     }
@@ -76,6 +99,7 @@ export class Room {
 
   draw(clientId) {
     const g = this.checkTurn(clientId); if (!g) return;
+    this.timeouts[this.seatOf(clientId)] = 0;
     g.playerDraw(this.seatOf(clientId));
     this.advance();
   }
@@ -86,8 +110,8 @@ export class Room {
     const p = g.unoPending;
     if (p === null || p === undefined) return this.err(clientId, '現在不需要喊 UNO');
     g.unoPending = null;
-    if (p === seat) g.message = `${g.nameOf(seat)} 喊了 UNO！`;
-    else { g.drawFromPile(p, 2); g.message = `${g.nameOf(seat)} 抓到 ${g.nameOf(p)} 忘喊 UNO！罰抽 2 張`; }
+    if (p === seat) { g.message = `${g.nameOf(seat)} 喊了 UNO！`; this.setEv('uno', seat); }
+    else { g.drawFromPile(p, 2); g.message = `${g.nameOf(seat)} 抓到 ${g.nameOf(p)} 忘喊 UNO！罰抽 2 張`; this.setEv('caught', seat); }
     this.advance();
   }
 
@@ -100,14 +124,23 @@ export class Room {
   checkTurn(clientId) {
     const g = this.game, seat = this.seatOf(clientId);
     if (!g || g.gameOver) return null;
+    if (seat >= 0 && this.seats[seat].bot) { this.err(clientId, '你已被電腦接手'); return null; }
     if (seat < 0 || g.currentPlayer !== seat) { this.err(clientId, '還沒輪到你'); return null; }
     return g;
   }
 
+  setEv(type, seat) { this.ev = { id: ++this.evId, type, seat }; }
+
   advance() {
-    this.broadcastState();
     const g = this.game;
-    if (g.gameOver) return this.later(60000, () => this.close());
+    if (this.turnTimer) { clearTimeout(this.turnTimer); this.timers.delete(this.turnTimer); this.turnTimer = null; }
+    this.turn = null;
+    if (!g.gameOver && g.isHuman(g.currentPlayer)) {   // 真人回合：開始倒數
+      const turn = (this.turn = { seat: g.currentPlayer, deadline: Date.now() + this.turnLimit });
+      this.turnTimer = this.later(this.turnLimit, () => this.onTurnTimeout(turn));
+    }
+    this.broadcastState();
+    if (g.gameOver) return void this.later(IDLE_AFTER_END, () => this.close());
     if (!g.isHuman(g.currentPlayer)) {
       const seat = g.currentPlayer;
       this.later(this.botDelay, () => {
@@ -118,14 +151,29 @@ export class Room {
     }
   }
 
+  onTurnTimeout(turn) {
+    const g = this.game;
+    if (!g || this.turn !== turn || g.gameOver || g.currentPlayer !== turn.seat) return;
+    const seat = turn.seat, name = g.nameOf(seat);
+    if (++this.timeouts[seat] >= MAX_TIMEOUTS) {        // 連續超時：電腦接手（人仍可觀戰）
+      this.seats[seat].bot = true; g.humans.delete(seat);
+      g.message = `${name} 連續超時，由電腦接手`;
+    } else { g.playerDraw(seat); g.message = `${name} 超時，自動抽牌`; }
+    this.advance();
+  }
+
   broadcastLobby() {
     const players = this.seats.map((s, seat) => s && { seat, name: s.name, host: s.clientId === this.hostId });
     this.seats.forEach((s) => s?.clientId && this.send(s.clientId, { t: 'lobby', code: this.code, players }));
   }
   broadcastState() {
-    this.seats.forEach((s, seat) => s?.clientId && this.send(s.clientId, { t: 'state', ...snapshotFor(this.game, seat) }));
+    const g = this.game;
+    if (g.lastAction !== this.lastSeen) { this.lastSeen = g.lastAction; this.seq++; }   // 有新動作 → 客戶端播動畫
+    const turnMs = this.turn ? Math.max(0, this.turn.deadline - Date.now()) : null;
+    this.seats.forEach((s, seat) => s?.clientId && this.send(s.clientId,
+      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs }));
   }
   err(clientId, msg) { this.send(clientId, { t: 'error', msg }); }
-  later(ms, fn) { const h = setTimeout(() => { this.timers.delete(h); fn(); }, ms); this.timers.add(h); }
+  later(ms, fn) { const h = setTimeout(() => { this.timers.delete(h); fn(); }, ms); this.timers.add(h); return h; }
   close() { this.timers.forEach(clearTimeout); this.timers.clear(); this.closed = true; this.onClose?.(); }
 }

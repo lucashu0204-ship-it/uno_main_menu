@@ -36,7 +36,7 @@ const canvas = { getContext: () => deep(), addEventListener: (n, f) => (handlers
 Object.assign(globalThis, {
   window: globalThis, document: { getElementById: () => canvas, documentElement: {}, createElement: () => ({ getContext: () => deep() }) },
   innerWidth: 1360, innerHeight: 720, devicePixelRatio: 1, PointerEvent: function () {}, addEventListener() {},
-  requestAnimationFrame: (f) => { frame = f; }, location: { protocol: 'https:', host: 'test' }, Peer: FakePeer, prompt: () => '測試員',
+  requestAnimationFrame: (f) => { frame = f; }, location: { protocol: 'https:', host: 'test' }, Peer: FakePeer, __askText: async () => '測試員',
 });
 const { P2PClient } = await import('../js/net/p2p.js');
 const { NetGame } = await import('../js/net/NetGame.js');
@@ -71,6 +71,8 @@ await guest.connect(); guest.send({ t: 'join', code: app.roomCode, name: '朋友
 check(await until(() => app.lobby && app.lobby.filter(Boolean).length === 2), '大廳應顯示 2 位玩家');
 check(gmsgs.some((m) => m.t === 'joined' && m.seat === 1), '朋友應取得 1 號座位');
 
+const kinds = new Set(); const origAnim = app.triggerActionAnim.bind(app);       // 監看動畫是否被觸發
+app.triggerActionAnim = (act, ...r) => { if (act) kinds.add(act.kind); return origAnim(act, ...r); };
 await click(555, 558);                                    // 房主開始遊戲
 check(await until(() => app.screen === 'game' && app.game), '房主應進入牌桌');
 check(await until(() => gmsgs.some((m) => m.t === 'state')), '朋友應收到狀態');
@@ -80,10 +82,11 @@ app.sendEmote(0, EMOTES[0]);
 check(await until(() => app.emotes.length > 0), '語錄應顯示');
 check(await until(() => gmsgs.some((m) => m.t === 'emote')), '朋友應收到語錄');
 
-const t0 = Date.now();
+let sawDeadline = false; const t0 = Date.now();
 while (Date.now() - t0 < 60000 && app.modal !== 'result') {
   const g = app.game;
   if (g.currentPlayer === 0 && !g.gameOver && !app.modal) {
+    if (app.turnDeadline > 0) sawDeadline = true;
     const i = g.hands[0].findIndex((c) => g.canPlay(c));
     if (i >= 0) app.humanPlay(i, 'red'); else app.onPlayerDraw();
     if (Math.random() < 0.3 && g.unoPending !== null) app.onCallUno();
@@ -92,7 +95,20 @@ while (Date.now() - t0 < 60000 && app.modal !== 'result') {
 }
 check(app.modal === 'result', '應顯示結算');
 check(await until(() => gmsgs.filter((m) => m.t === 'state').at(-1)?.gameOver), '朋友也應收到結束狀態');
-await click(680, 512);                                    // 房主回主選單
+check(kinds.has('play') && kinds.has('draw'), '出牌與抽牌動畫都應被觸發：' + [...kinds]);
+check(sawDeadline, '輪到自己時應顯示倒數');
+check(gmsgs.some((m) => m.t === 'state' && m.turnMs > 0), '朋友的狀態應含回合倒數');
+check(app.ovBtns.map((b) => b.text).join() === '回到房間,回主畫面', '結算應有「回到房間」與「回主畫面」：' + app.ovBtns.map((b) => b.text));
+// 回到房間 → 再開一局
+await click(545, 538);
+check(await until(() => app.modal === 'lobby' && app.screen === 'mode'), '房主應回到大廳');
+guest.send({ t: 'back' });
+check(await until(() => app.lobby && app.lobby.filter(Boolean).length === 2), '大廳只剩兩位真人（電腦已離座）');
+const before = gmsgs.length;
+await click(555, 558);
+check(await until(() => app.screen === 'game' && app.game && !app.game.gameOver && app.game.hands[0].length >= 7 && app.modal === null), '第二局應重新進入牌桌');
+check(await until(() => gmsgs.slice(before).some((m) => m.t === 'state' && !m.gameOver && m.counts.every((n) => n === 7))), '朋友也應收到第二局');
+app.showMainMenu();                                       // 回主畫面
 check(app.screen === 'menu' && !app.online, '房主應回到主選單');
 check(await until(() => guestClosed), '房主離開後朋友應收到斷線');
 check(errors.length === 0, '不應有例外：' + errors.map((e) => e.stack).join('\n'));

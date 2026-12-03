@@ -42,6 +42,7 @@ export function createHub(roomOpts = {}, { codeFn = null } = {}) {   // codeFnï¼
           case 'draw': room?.draw(id); break;
           case 'uno': room?.uno(id); break;
           case 'emote': room?.emote(id, m.id); break;
+          case 'back': room?.back(id); break;
           case 'leave': room?.leave(id); me.room = null; break;
         }
       },

@@ -1,11 +1,12 @@
 // 多人連線：連線流程、大廳，以及把伺服器狀態接到既有的牌桌畫面
 import { sfx } from '../audio/sfx.js';
-import { EMOTES, H } from '../config/constants.js';
+import { CH, CW, EMOTES, H } from '../config/constants.js';
 import { W } from '../config/layout.js';
 import { T } from '../config/theme.js';
 import { NetClient } from '../net/client.js';
 import { NetGame } from '../net/NetGame.js';
 import { P2PClient } from '../net/p2p.js';
+import { askText } from '../utils/dialog.js';
 
 export class OnlineMixin {
   leaveOnline() {
@@ -15,10 +16,10 @@ export class OnlineMixin {
     if (net) { net.send({ t: 'leave' }); net.close(); }
   }
 
-  getPlayerName() {
+  async getPlayerName() {
     let saved = '';
     try { saved = localStorage.getItem('uno_name') || ''; } catch { /* 無儲存空間 */ }
-    const v = window.prompt('請輸入你的暱稱（最多 12 字）', saved);
+    const v = await askText({ title: '請輸入你的暱稱', placeholder: '最多 12 字', initial: saved, maxLength: 12 });
     if (v === null) return null;
     const name = v.trim().slice(0, 12) || '玩家';
     try { localStorage.setItem('uno_name', name); } catch { /* 無儲存空間 */ }
@@ -36,12 +37,18 @@ export class OnlineMixin {
   }
 
   async onlineStart(kind) {
+    try { await this.onlineStartInner(kind); } catch (e) {
+      this.leaveOnline(); this.netNotice = `發生錯誤：${(e && e.message) || e}`; this.showOnlineMenu();
+    }
+  }
+
+  async onlineStartInner(kind) {
     if (this.connecting) return;
-    const name = this.getPlayerName();
+    const name = await this.getPlayerName();
     if (name === null) return;
     let code = '';
     if (kind === 'join') {
-      const v = window.prompt('請輸入 4 碼房間代碼', '');
+      const v = await askText({ title: '請輸入房間代碼', placeholder: '4 個英文字母', maxLength: 4, uppercase: true, okText: '加入' });
       if (!v) return;
       code = v.trim().toUpperCase();
     }
@@ -80,6 +87,7 @@ export class OnlineMixin {
         sfx.play('error');
         if (this.screen === 'game' && this.game) this.game.message = m.msg;
         else if (!this.roomCode) { this.leaveOnline(); this.netNotice = m.msg; this.showOnlineMenu(); }
+        else if (!this.modal) this.showNetInfo(m.msg);
         else this.netNotice = m.msg;
         break;
     }
@@ -101,32 +109,67 @@ export class OnlineMixin {
   }
 
   onNetState(s) {
-    const first = this.screen !== 'game';
-    const g = first ? new NetGame() : this.game;
-    const topKey = () => `${g.topCard().color}/${g.topCard().value}`;
-    const before = first ? null : topKey();
-    const sel = !first && this.selectedIdx !== null ? g.hands[0][this.selectedIdx] : null;
+    let g = this.game;
+    // 新的一局（從大廳開始，或上一局結束後房主再開）→ 重新進入牌桌
+    const fresh = this.screen !== 'game' || !g || (g.gameOver && !s.gameOver);
+    if (fresh) g = new NetGame();
+    const prevColor = fresh ? null : g.currentColor;
+    const sel = !fresh && this.selectedIdx !== null ? g.hands[0][this.selectedIdx] : null;
     g.apply(s);
     if (this.autoSort) g.sortHand(0);
-    if (first) {
+    this.turnDeadline = !s.gameOver && g.currentPlayer === 0 && s.turnMs != null ? performance.now() + s.turnMs : 0;
+    if (fresh) {
       this.clearGameTimers();
       this.game = g; this.screen = 'game'; this.modal = null; this.busy = false;
       this.selectedIdx = null; this.anims = []; this.popups = []; this.parts = []; this.ovBtns = [];
+      this.holdTop = false; this.ovColor = null; this.ovHide = null; this.pendingStart = null;
       this.emoteMenuOpen = false; this.emotes = []; this.resultShown = false; this.autoSort = false;
+      this.lastSeq = s.seq; this.lastEv = s.ev ? s.ev.id : 0;
+      this.turnDeadline = !s.gameOver && g.currentPlayer === 0 && s.turnMs != null ? performance.now() + s.turnMs : 0;
       this.setupGameButtons(); this.lockInput(240);
     } else {
-      if (before !== topKey()) sfx.play('play');
+      if (s.seq !== this.lastSeq) { this.lastSeq = s.seq; this.playNetAction(g.lastAction, prevColor); }
+      if (s.ev && s.ev.id !== this.lastEv) { this.lastEv = s.ev.id; this.playNetEvent(s.ev, g); }
       if (sel) { const c = g.hands[0][this.selectedIdx]; if (!c || c.color !== sel.color || c.value !== sel.value) this.selectedIdx = null; }
     }
     if (g.gameOver && !this.resultShown) {
-      this.resultShown = true; this.busy = true;
-      this.aiTimer = setTimeout(() => this.showResult(), 450);
+      this.resultShown = true; this.busy = true; this.turnDeadline = 0;
+      this.aiTimer = setTimeout(() => this.showResult(), 750);   // 等最後一張牌的動畫播完
     }
   }
 
+  // 伺服器回報的出牌 / 抽牌 → 播放和單機相同的動畫
+  playNetAction(act, prevColor) {
+    if (!act) return;
+    let start = null;
+    if (act.kind === 'play' && act.player === 0) start = this.pendingStart || [W / 2, 600];
+    if (act.kind === 'play') this.pendingStart = null;
+    this.triggerActionAnim(act, prevColor, () => {}, start);
+  }
+
+  playNetEvent(ev, g) {
+    const who = (ev.seat - g.seat + 4) % 4, me = who === 0;
+    if (ev.type === 'uno') { sfx.play('uno'); this.addPopup(me ? 'UNO!' : `${g.nameOf(who)} UNO!`, T.GOLD, me ? 92 : 60); }
+    else if (ev.type === 'caught') { sfx.play('uno'); this.addPopup(me ? '抓到了！' : `${g.nameOf(who)} 抓包！`, T.GOLD, 70); }
+    else if (ev.type === 'penalty') { sfx.play('error'); this.addPopup(me ? '忘喊 UNO！' : `${g.nameOf(who)} 忘喊 UNO`, T.SHU, 60); }
+  }
+
   onlinePlay(idx, color) {
+    const pos = this.handPos[idx] || [W / 2 - CW / 2, 540];
+    this.pendingStart = [pos[0] + CW / 2, pos[1] + CH / 2];   // 動畫從被點的那張牌飛出
     this.selectedIdx = null;
     if (this.net) this.net.send({ t: 'play', idx, color });
+  }
+
+  // 結算畫面「回到房間」：回到大廳等房主再開一局
+  onlineBackToLobby() {
+    if (!this.net) { this.showNetInfo('房主已離開，房間已關閉'); return; }
+    this.clearGameTimers();
+    this.screen = 'mode'; this.modal = null; this.selectedIdx = null; this.ovBtns = [];
+    this.anims = []; this.popups = []; this.parts = []; this.game = null;
+    this.resultShown = false; this.autoSort = false; this.turnDeadline = 0;
+    this.buildModeButtons();
+    this.net.send({ t: 'back' });
   }
 
   onNetClose() {

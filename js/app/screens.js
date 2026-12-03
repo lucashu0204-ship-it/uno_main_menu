@@ -158,7 +158,10 @@ export class ScreensMixin {
 
   buildResultBtns() {
     if (this.online) {
-      this.ovBtns = [{ cx: W / 2, cy: H / 2 + 152, w: 230, h: 60, text: "回主選單", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }];
+      this.ovBtns = [
+        { cx: W / 2 - 135, cy: H / 2 + 178, w: 230, h: 60, text: "回到房間", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.onlineBackToLobby(); } },
+        { cx: W / 2 + 135, cy: H / 2 + 178, w: 230, h: 60, text: "回主畫面", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+      ];
       return;
     }
     const diff = this.game ? this.game.difficulty : "normal";
@@ -176,6 +179,7 @@ export class ScreensMixin {
     this.vicT0 = performance.now();
     this.parts = [];
     if (won) for (let i = 0; i < 80; i++) this.spawnConfetti(true);
+    else if (this.online) for (let i = 0; i < 25; i++) this.spawnConfetti(true);   // 多人：為贏家慶祝
     this.buildResultBtns();
     this.lockInput(240);
   }

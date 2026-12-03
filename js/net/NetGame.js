@@ -14,7 +14,10 @@ export class NetGame extends UNOGame {
       ? s.hand.map((c) => new Card(c.color, c.value))
       : Array.from({ length: s.counts[at(l)] }, () => new Card('black', 'Wild'))));
     this.names = [0, 1, 2, 3].map((l) => s.names[at(l)]);
-    this.discardPile = [new Card(s.top.color, s.top.value)];
+    const prev = this.discardPile[this.discardPile.length - 1], top = new Card(s.top.color, s.top.value);
+    this.discardPile = prev ? [prev, top] : [top];   // 保留上一張，動畫期間牌堆才不會空掉
+    const a = s.lastAction;
+    this.lastAction = a ? { kind: a.kind, player: rot(a.player), card: a.card ? new Card(a.card.color, a.card.value) : null, count: a.count } : null;
     this.drawPile = new Array(s.drawCount).fill(null);
     this.currentColor = s.currentColor; this.direction = s.direction;
     this.currentPlayer = rot(s.currentPlayer);
