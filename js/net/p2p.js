@@ -52,7 +52,7 @@ export class P2PClient {
   }
 
   hostReady(peer, code) {
-    const hub = createHub({}, { codeFn: () => code });
+    const hub = (this.hub = createHub({}, { codeFn: () => code }));   // this.hub 供測試檢查伺服器端狀態
     this.local = hub.connect((s) => setTimeout(() => { try { this.onMessage(JSON.parse(s)); } catch { /* 忽略 */ } }, 0));
     peer.on('connection', (dc) => {
       let conn = null;

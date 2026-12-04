@@ -52,7 +52,7 @@ let fails = 0; const check = (ok, msg) => { if (!ok) { console.error('FAIL:', ms
 await click(680, 532); await click(408, 452);            // 進入茶室 → 開始遊戲
 await click(895, 365);                                    // 多人連線
 check(app.modal === 'online', '應開啟多人連線選單');
-await click(680, 375);                                    // 建立房間（房主）
+await click(460, 335);                                    // 建立房間（房主）
 check(await until(() => app.modal === 'lobby'), '房主應進入大廳');
 check(/^[A-Z]{4}$/.test(app.roomCode) && peers.has('uno-washi-' + app.roomCode), '房間代碼應等於 peer id');
 
@@ -73,11 +73,29 @@ check(gmsgs.some((m) => m.t === 'joined' && m.seat === 1), '朋友應取得 1 �
 
 const kinds = new Set(); const origAnim = app.triggerActionAnim.bind(app);       // 監看動畫是否被觸發
 app.triggerActionAnim = (act, ...r) => { if (act) kinds.add(act.kind); return origAnim(act, ...r); };
-await click(555, 558);                                    // 房主開始遊戲
+await click(530, 664);                                    // 房主開始遊戲
 check(await until(() => app.screen === 'game' && app.game), '房主應進入牌桌');
 check(await until(() => gmsgs.some((m) => m.t === 'state')), '朋友應收到狀態');
 check(app.game.hands.every((h) => h.length === 7), '四家各 7 張');
 check(!gmsgs.filter((m) => m.t === 'state').some((m) => 'hands' in m), '朋友的視角不應含他人手牌');
+// 理牌後出牌：送出的索引必須對應伺服器端的同一張牌
+app.onSortHand();
+const origSend = app.net.send.bind(app.net); let sentPlays = 0, mismatches = 0;
+let drewSincePlay = false, afterDrawPlays = 0, serverWrong = 0;
+const room0 = () => [...app.net.hub.rooms.values()][0];
+app.net.send = (m) => {
+  if (m.t === 'draw') drewSincePlay = true;
+  if (m.t === 'play') {
+    sentPlays++; if (drewSincePlay) { afterDrawPlays++; drewSincePlay = false; }
+    const c = app.__expect, sc = app.game.serverHand[m.idx]; if (!sc || sc.color !== c.color || sc.value !== c.value) mismatches++;
+    const prev = room0().game.lastAction;
+    origSend(m);                                                   // 房主走本機通道：伺服器同步處理
+    const top = room0().game.topCard();                            // 檢查伺服器棄牌堆頂真的是畫面上點的那張
+    if (room0().game.lastAction !== prev && !(top.color === c.color && top.value === c.value)) serverWrong++;
+    return;
+  }
+  origSend(m);
+};
 app.sendEmote(0, EMOTES[0]);
 check(await until(() => app.emotes.length > 0), '語錄應顯示');
 check(await until(() => gmsgs.some((m) => m.t === 'emote')), '朋友應收到語錄');
@@ -88,7 +106,7 @@ while (Date.now() - t0 < 60000 && app.modal !== 'result') {
   if (g.currentPlayer === 0 && !g.gameOver && !app.modal) {
     if (app.turnDeadline > 0) sawDeadline = true;
     const i = g.hands[0].findIndex((c) => g.canPlay(c));
-    if (i >= 0) app.humanPlay(i, 'red'); else app.onPlayerDraw();
+    if (i >= 0) { app.__expect = g.hands[0][i]; app.humanPlay(i, 'red'); } else app.onPlayerDraw();
     if (Math.random() < 0.3 && g.unoPending !== null) app.onCallUno();
   }
   await sleep(15);
@@ -96,6 +114,8 @@ while (Date.now() - t0 < 60000 && app.modal !== 'result') {
 check(app.modal === 'result', '應顯示結算');
 check(await until(() => gmsgs.filter((m) => m.t === 'state').at(-1)?.gameOver), '朋友也應收到結束狀態');
 check(kinds.has('play') && kinds.has('draw'), '出牌與抽牌動畫都應被觸發：' + [...kinds]);
+check(afterDrawPlays > 0 && serverWrong === 0, `理牌→抽牌→出牌：伺服器應出對的牌（抽牌後出牌 ${afterDrawPlays} 次，伺服器出錯 ${serverWrong} 次）`);
+check(sentPlays > 0 && mismatches === 0, `理牌後送出的出牌索引應對應同一張牌（出牌 ${sentPlays} 次，錯位 ${mismatches} 次）`);
 check(sawDeadline, '輪到自己時應顯示倒數');
 check(gmsgs.some((m) => m.t === 'state' && m.turnMs > 0), '朋友的狀態應含回合倒數');
 check(app.ovBtns.map((b) => b.text).join() === '回到房間,回主畫面', '結算應有「回到房間」與「回主畫面」：' + app.ovBtns.map((b) => b.text));
@@ -105,7 +125,7 @@ check(await until(() => app.modal === 'lobby' && app.screen === 'mode'), '房主
 guest.send({ t: 'back' });
 check(await until(() => app.lobby && app.lobby.filter(Boolean).length === 2), '大廳只剩兩位真人（電腦已離座）');
 const before = gmsgs.length;
-await click(555, 558);
+await click(530, 664);
 check(await until(() => app.screen === 'game' && app.game && !app.game.gameOver && app.game.hands[0].length >= 7 && app.modal === null), '第二局應重新進入牌桌');
 check(await until(() => gmsgs.slice(before).some((m) => m.t === 'state' && !m.gameOver && m.counts.every((n) => n === 7))), '朋友也應收到第二局');
 app.showMainMenu();                                       // 回主畫面

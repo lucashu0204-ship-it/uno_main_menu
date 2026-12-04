@@ -6,7 +6,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node server/index.js",
-    "test": "node tests/game.test.mjs && node tests/room.test.mjs && node tests/room-v4.test.mjs && node tests/online.test.mjs && node tests/ui.test.mjs"
+    "test": "node tests/game.test.mjs && node tests/room.test.mjs && node tests/netgame.test.mjs && node tests/room-v4.test.mjs && node tests/online.test.mjs && node tests/ui.test.mjs"
   },
   "dependencies": { "ws": "^8.18.0" }
 }

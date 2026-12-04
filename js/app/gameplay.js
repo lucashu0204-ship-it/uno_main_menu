@@ -7,17 +7,7 @@ import { T } from '../config/theme.js';
 export class GameplayMixin {
   onSortHand() {
     if (!this.game || this.modal) return;
-    this.selectedIdx = null;
-    if (this.online) {
-      // 多人：請伺服器排序，避免本地 index 與伺服器手牌順序脫節
-      this.autoSort = true;
-      if (this.net) this.net.send({ t: 'sort' });
-      sfx.play("play");
-      return;
-    }
-    this.autoSort = true;
-    this.game.sortHand(0);
-    sfx.play("play");
+    this.autoSort = true; this.game.sortHand(0); this.selectedIdx = null; sfx.play("play");
   }
 
   onCardTap(idx) {
@@ -72,12 +62,7 @@ export class GameplayMixin {
 
   onPlayerDraw() {
     if (!this.canAct()) return;
-    if (this.online) {
-      this.selectedIdx = null;
-      this.busy = true; // 防連點：等伺服器回傳 state / error 再解開
-      if (this.net) this.net.send({ t: "draw" });
-      return;
-    }
+    if (this.online) { this.selectedIdx = null; if (this.net) this.net.send({ t: "draw" }); return; }
     this.clearTurnTimer();
     const g = this.game;
     this.selectedIdx = null;

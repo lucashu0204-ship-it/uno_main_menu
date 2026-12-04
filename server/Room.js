@@ -103,15 +103,7 @@ export class Room {
     g.playerDraw(this.seatOf(clientId));
     this.advance();
   }
-  // 理牌：只排序自己的手牌並廣播狀態（不換回合）
-  sort(clientId) {
-    const g = this.game, seat = this.seatOf(clientId);
-    if (!g || g.gameOver || seat < 0) return;
-    if (this.seats[seat].bot) return this.err(clientId, '你已被電腦接手');
-    g.sortHand(seat);
-    // 不呼叫 advance（不換回合、不重設計時），只把排序後的手牌推給所有人
-    this.broadcastState();
-  }
+
   uno(clientId) {
     const g = this.game, seat = this.seatOf(clientId);
     if (!g || g.gameOver || seat < 0) return;

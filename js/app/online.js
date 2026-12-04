@@ -12,7 +12,7 @@ export class OnlineMixin {
   leaveOnline() {
     const net = this.net;
     this.net = null; this.online = false; this.lobby = null; this.roomCode = '';
-    this.connecting = false; this.resultShown = false; this.autoSort = false;
+    this.connecting = false; this.resultShown = false; this.autoSort = false; this.seatT = {}; this.toast = null;
     if (net) { net.send({ t: 'leave' }); net.close(); }
   }
 
@@ -28,11 +28,10 @@ export class OnlineMixin {
 
   showOnlineMenu() {
     this.modal = 'online'; this.lockInput(200);
-    const y1 = H / 2 - 200;
     this.ovBtns = [
-      { cx: W / 2, cy: y1 + 215, w: 300, h: 58, text: '建立房間', style: 'solid', color: T.SHU, px: 22, cmd: () => { sfx.play('click'); this.onlineStart('create'); } },
-      { cx: W / 2, cy: y1 + 283, w: 300, h: 58, text: '加入房間', style: 'solid', color: '#2b5b7e', px: 22, cmd: () => { sfx.play('click'); this.onlineStart('join'); } },
-      { cx: W / 2, cy: y1 + 350, w: 180, h: 44, text: '返回', style: 'ghost', px: 18, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } }
+      { cx: W / 2 - 220, cy: 335, w: 400, h: 290, style: 'invisible', disabled: this.connecting, cmd: () => { sfx.play('click'); this.onlineStart('create'); } },
+      { cx: W / 2 + 220, cy: 335, w: 400, h: 290, style: 'invisible', disabled: this.connecting, cmd: () => { sfx.play('click'); this.onlineStart('join'); } },
+      { cx: W / 2, cy: 640, w: 200, h: 52, text: '返回', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } }
     ];
   }
 
@@ -76,7 +75,10 @@ export class OnlineMixin {
   onNetMessage(m) {
     switch (m.t) {
       case 'joined': this.roomCode = m.code; this.mySeat = m.seat; this.netNotice = ''; break;
-      case 'lobby': this.lobby = m.players; this.roomCode = m.code; if (this.screen !== 'game') this.showLobby(); break;
+      case 'lobby':
+        this.seatT = this.seatT || {};
+        m.players.forEach((p, i) => { if (p && !(this.lobby && this.lobby[i] && this.lobby[i].name === p.name)) this.seatT[i] = performance.now(); });
+        this.lobby = m.players; this.roomCode = m.code; if (this.screen !== 'game') this.showLobby(); break;
       case 'state': this.onNetState(m); break;
       case 'emote': {
         const e = EMOTES.find((x) => x.id === m.id);
@@ -85,8 +87,6 @@ export class OnlineMixin {
       }
       case 'error':
         sfx.play('error');
-        // 伺服器拒絕操作時也要解除防連點，否則 busy 會永遠鎖住
-        if (this.screen === 'game') this.busy = false;
         if (this.screen === 'game' && this.game) this.game.message = m.msg;
         else if (!this.roomCode) { this.leaveOnline(); this.netNotice = m.msg; this.showOnlineMenu(); }
         else if (!this.modal) this.showNetInfo(m.msg);
@@ -98,15 +98,36 @@ export class OnlineMixin {
   showLobby() {
     this.modal = 'lobby'; this.lockInput(200);
     const me = (this.lobby || []).find((p) => p && p.seat === this.mySeat);
-    const host = !!(me && me.host), by = H / 2 + 198;
-    this.ovBtns = [];
-    if (host) this.ovBtns.push({ cx: W / 2 - 125, cy: by, w: 210, h: 54, text: '開始遊戲', style: 'solid', color: T.SHU, px: 20, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
-    this.ovBtns.push({ cx: host ? W / 2 + 125 : W / 2, cy: by, w: 210, h: 54, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
+    const host = !!(me && me.host), by = 664;
+    this.ovBtns = [
+      { cx: W / 2 - 90, cy: 232, w: 160, h: 38, text: '複製代碼', style: 'ghost', px: 16, cmd: () => { sfx.play('click'); this.copyRoomCode(); } },
+      { cx: W / 2 + 90, cy: 232, w: 160, h: 38, text: '分享邀請', style: 'ghost', px: 16, cmd: () => { sfx.play('click'); this.shareRoom(); } },
+    ];
+    if (host) this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
+    this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
+  }
+
+  async copyRoomCode() {
+    const code = this.roomCode;
+    let ok = false;
+    try { await navigator.clipboard.writeText(code); ok = true; } catch {
+      try {                                               // 舊式備援：預覽視窗等環境沒有 clipboard API
+        const ta = document.createElement('textarea'); ta.value = code; document.body.append(ta); ta.select();
+        ok = document.execCommand('copy'); ta.remove();
+      } catch { /* 忽略 */ }
+    }
+    this.toast = { text: ok ? `已複製代碼 ${code}` : `請手動記下代碼 ${code}`, t0: performance.now() };
+  }
+
+  async shareRoom() {
+    const text = `來玩 UNO 和風版！房間代碼：${this.roomCode}`;
+    try { if (navigator.share) { await navigator.share({ title: 'UNO 和風版', text, url: location.href }); return; } } catch { return; }
+    this.copyRoomCode();
   }
 
   showNetInfo(text) {
     this.netNotice = text; this.modal = 'netinfo'; this.lockInput(200);
-    this.ovBtns = [{ cx: W / 2, cy: H / 2 + 90, w: 220, h: 50, text: this.screen === 'game' ? '返回主選單' : '知道了', style: 'solid', color: T.SHU, px: 20,
+    this.ovBtns = [{ cx: W / 2, cy: H / 2 + 92, w: 230, h: 52, text: this.screen === 'game' ? '返回主選單' : '知道了', style: 'solid', color: T.SHU, px: 21,
       cmd: () => { sfx.play('click'); if (this.screen === 'game') this.showMainMenu(); else { this.modal = null; this.lockInput(200); } } }];
   }
 
@@ -117,11 +138,13 @@ export class OnlineMixin {
     if (fresh) g = new NetGame();
     const prevColor = fresh ? null : g.currentColor;
     const sel = !fresh && this.selectedIdx !== null ? g.hands[0][this.selectedIdx] : null;
+    const handKey = () => g.hands[0].map((c) => c.color + c.value).join();
+    const keyBefore = fresh ? '' : handKey();
     g.apply(s);
-    if (this.autoSort) g.sortHand(0);
+    const myDraw = !fresh && s.seq !== this.lastSeq && s.lastAction && s.lastAction.kind === 'draw' && s.lastAction.player === s.seat;
+    if (this.autoSort && !myDraw) g.sortHand(0);   // 自己抽牌：等動畫播完再理牌
+    if (!fresh && this.modal === 'color' && handKey() !== keyBefore) { this.modal = null; this.ovBtns = []; this.selectedIdx = null; }   // 選色時手牌被改動 → 取消，避免選到錯的牌
     this.turnDeadline = !s.gameOver && g.currentPlayer === 0 && s.turnMs != null ? performance.now() + s.turnMs : 0;
-    // 收到伺服器狀態 → 解除防連點（無論是否 fresh）
-    if (!s.gameOver) this.busy = false;
     if (fresh) {
       this.clearGameTimers();
       this.game = g; this.screen = 'game'; this.modal = null; this.busy = false;
@@ -148,7 +171,8 @@ export class OnlineMixin {
     let start = null;
     if (act.kind === 'play' && act.player === 0) start = this.pendingStart || [W / 2, 600];
     if (act.kind === 'play') this.pendingStart = null;
-    this.triggerActionAnim(act, prevColor, () => {}, start);
+    const done = () => { if (act.kind === 'draw' && act.player === 0 && this.autoSort && this.game) { this.game.sortHand(0); this.selectedIdx = null; } };
+    this.triggerActionAnim(act, prevColor, done, start);
   }
 
   playNetEvent(ev, g) {
@@ -159,11 +183,14 @@ export class OnlineMixin {
   }
 
   onlinePlay(idx, color) {
+    // 本機手牌可能已「理牌」，順序和伺服器不同：用牌面找出伺服器端的索引再送出
+    const g = this.game, card = g.hands[0][idx];
+    const sIdx = card ? g.serverHand.findIndex((c) => c.color === card.color && c.value === card.value) : -1;
+    if (sIdx < 0) return;
     const pos = this.handPos[idx] || [W / 2 - CW / 2, 540];
     this.pendingStart = [pos[0] + CW / 2, pos[1] + CH / 2];   // 動畫從被點的那張牌飛出
     this.selectedIdx = null;
-    this.busy = true; // 防連點：等伺服器回傳 state / error 再解開
-    if (this.net) this.net.send({ t: 'play', idx, color });
+    if (this.net) this.net.send({ t: 'play', idx: sIdx, color });
   }
 
   // 結算畫面「回到房間」：回到大廳等房主再開一局
