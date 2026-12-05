@@ -121,7 +121,10 @@ export class UNOGame {
     } else this.currentColor = card.color;
 
     if (card.value === "Skip") { this.currentPlayer = this.nextIndex(); msg += "，跳過下一家"; }
-    else if (card.value === "Reverse") { this.direction *= -1; msg += "，方向反轉"; }
+    else if (card.value === "Reverse") {
+      this.direction *= -1; msg += "，方向反轉";
+      if (this.numPlayers === 2) { this.currentPlayer = this.nextIndex(); msg += "（兩人時視同跳過）"; }
+    }
     else if (card.value === "+2") { this.pendingDraw += 2; this.mustDraw = true; msg += `，累積抽牌 ${this.pendingDraw}`; }
     else if (card.value === "Wild+4") { this.pendingDraw += 4; this.mustDraw = true; msg += `，累積抽牌 ${this.pendingDraw}`; }
 

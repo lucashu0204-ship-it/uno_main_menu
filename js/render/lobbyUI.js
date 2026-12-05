@@ -64,6 +64,12 @@ function pill(ctx, x, y, w, text, fill, fg) {
   text2(ctx, x, y, text, 14, fg, null, 'center', UI_FONT, 'bold');
 }
 
+// 座位卡位置（畫面與點擊區域共用）
+export function seatGeo(i) {
+  const cw = 250, ch = 212, sg = 18, cy = 380, x1 = W / 2 - (4 * cw + 3 * sg) / 2 + i * (cw + sg);
+  return { x1, x2: x1 + cw, y1: cy - ch / 2, y2: cy + ch / 2, cx: x1 + cw / 2, cy, cw, ch };
+}
+
 export function drawOnlineMenu(ctx, app, now) {
   backdrop(ctx, now);
   heading(ctx, 92, '多人連線', '邀請朋友，一起在茶室對戰');
@@ -112,10 +118,11 @@ export function drawLobby(ctx, app, now) {
   text2(ctx, W / 2, 188, toast || '把代碼傳給朋友，請他們選「加入房間」輸入', 16, toast ? T.GOLD : T.MUTED, null, 'center', UI_FONT, 'normal');
 
   // 四個座位
-  const cw = 250, ch = 250, sg = 18, sx0 = W / 2 - (4 * cw + 3 * sg) / 2, cy = 402;
+  const st = app.settings || { turnLimit: 30000, fillBots: true };
+  const meP = lobby.find((p) => p && p.seat === app.mySeat), host = !!(meP && meP.host);
   let humans = 0;
   for (let i = 0; i < 4; i++) {
-    const p = lobby[i], x1 = sx0 + i * (cw + sg), cx = x1 + cw / 2, y1 = cy - ch / 2, x2 = x1 + cw, y2 = y1 + ch;
+    const p = lobby[i], { x1, x2, y1, y2, cx, cy } = seatGeo(i);
     ctx.save();
     if (p) {
       humans++;
@@ -125,33 +132,32 @@ export function drawLobby(ctx, app, now) {
       rrect(ctx, x1 + 5, y1 + 9, x2 + 5, y2 + 9, 16, '#080706', null);
       rrect(ctx, x1, y1, x2, y2, 16, blend(T.WOOD, T.INK, 0.2), me ? T.GOLD : T.GOLD_DARK, me ? 3.5 : 2);
       rrect(ctx, x1 + 8, y1 + 8, x2 - 8, y2 - 8, 11, null, rgba(T.GOLD, me ? 0.4 : 0.2), 1);
-      rrect(ctx, x1 + 32, y1 + 22, x2 - 32, y1 + 28, 3, seatColor(i), null);
-      drawAvatar(ctx, cx, y1 + 92, 46, p.name, i, me ? 0.5 + 0.5 * Math.sin(now / 500) : 0.15);
-      text2(ctx, cx, y1 + 162, String(p.name).slice(0, 8), 26, T.PAPER, null);
-      if (p.host && me) { pill(ctx, cx - 36, y1 + 202, 60, '房主', T.GOLD, '#3a2a08'); pill(ctx, cx + 36, y1 + 202, 60, '你', T.SHU, T.PAPER); }
-      else if (p.host) pill(ctx, cx, y1 + 202, 64, '房主', T.GOLD, '#3a2a08');
-      else if (me) pill(ctx, cx, y1 + 202, 60, '你', T.SHU, T.PAPER);
-      else pill(ctx, cx, y1 + 202, 74, '已加入', rgba(T.PAPER, 0.16), T.PAPER);
-      text2(ctx, cx, y2 - 20, `座位 ${i + 1}`, 13, T.MUTED, null, 'center', UI_FONT, 'normal');
+      rrect(ctx, x1 + 32, y1 + 22, host && !p.host ? x2 - 84 : x2 - 32, y1 + 28, 3, seatColor(i), null);
+      drawAvatar(ctx, cx, y1 + 84, 46, p.name, i, me ? 0.5 + 0.5 * Math.sin(now / 500) : 0.15);
+      if (host && !p.host) pill(ctx, x2 - 44, y1 + 26, 60, '踢出', '#7a1d18', T.PAPER);
+      text2(ctx, cx, y1 + 146, String(p.name).slice(0, 8), 26, T.PAPER, null);
+      if (p.host && me) { pill(ctx, cx - 36, y1 + 184, 60, '房主', T.GOLD, '#3a2a08'); pill(ctx, cx + 36, y1 + 184, 60, '你', T.SHU, T.PAPER); }
+      else if (p.host) pill(ctx, cx, y1 + 184, 64, '房主', T.GOLD, '#3a2a08');
+      else if (me) pill(ctx, cx, y1 + 194, 60, '你', T.SHU, T.PAPER);
+      else pill(ctx, cx, y1 + 184, 74, '已加入', rgba(T.PAPER, 0.16), T.PAPER);
     } else {
       const a = 0.45 + 0.35 * Math.sin(now / 500 + i);
       ctx.setLineDash([9, 8]);
       rrect(ctx, x1, y1, x2, y2, 16, rgba(T.INK, 0.35), rgba(T.GOLD_DARK, 0.75), 2);
       ctx.strokeStyle = rgba(T.GOLD, a * 0.8); ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(cx, y1 + 92, 46, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, y1 + 84, 46, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
-      text2(ctx, cx, y1 + 94, '？', 46, rgba(T.GOLD, a), null, 'center', TITLE_FONT);
-      text2(ctx, cx - 4, y1 + 162, '等待加入', 22, T.MUTED, null, 'center', UI_FONT, 'normal');
-      text2(ctx, cx + 48, y1 + 162, dots(now), 22, T.GOLD, null, 'left', UI_FONT, 'normal');
-      text2(ctx, cx, y1 + 200, '空位由電腦補上', 14, T.MUTED, null, 'center', UI_FONT, 'normal');
-      text2(ctx, cx, y2 - 20, `座位 ${i + 1}`, 13, rgba(T.MUTED, 0.6), null, 'center', UI_FONT, 'normal');
+      text2(ctx, cx, y1 + 86, '？', 46, rgba(T.GOLD, a), null, 'center', TITLE_FONT);
+      text2(ctx, cx - 4, y1 + 146, '等待加入', 22, T.MUTED, null, 'center', UI_FONT, 'normal');
+      text2(ctx, cx + 48, y1 + 146, dots(now), 22, T.GOLD, null, 'left', UI_FONT, 'normal');
+      text2(ctx, cx, y1 + 182, st.fillBots ? '空位由電腦補上' : '不補電腦（空位不參賽）', 14, T.MUTED, null, 'center', UI_FONT, 'normal');
     }
     ctx.restore();
   }
-  const me = lobby.find((p) => p && p.seat === app.mySeat), host = !!(me && me.host);
-  text2(ctx, W / 2, 556, `已加入 ${humans} / 4 位玩家`, 18, T.GOLD, null, 'center', UI_FONT, 'normal');
-  text2(ctx, W / 2, 584, host ? '準備好了就按「開始遊戲」，沒坐滿的位置由電腦補上' : `等待房主開始遊戲${dots(now)}`, 16, T.MUTED, null, 'center', UI_FONT, 'normal');
-  if (app.netNotice) text2(ctx, W / 2, 612, app.netNotice, 16, '#f4acb7', null, 'center', UI_FONT, 'normal');
+  if (!host) text2(ctx, W / 2, 536, `房主設定：回合 ${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}　·　電腦補位 ${st.fillBots ? '開' : '關'}`, 17, T.PAPER, null, 'center', UI_FONT, 'normal');
+  const hint = host ? (st.fillBots ? '沒坐滿的位置由電腦補上' : '不補電腦，至少 2 位玩家才能開始') : `等待房主開始遊戲${dots(now)}`;
+  text2(ctx, W / 2, 598, `已加入 ${humans} / 4 位玩家　·　${hint}`, 16, T.GOLD, null, 'center', UI_FONT, 'normal');
+  if (app.netNotice) text2(ctx, W / 2, 626, app.netNotice, 16, '#f4acb7', null, 'center', UI_FONT, 'normal');
 }
 
 export function drawNetInfo(ctx, app, now) {
@@ -166,12 +172,13 @@ export function drawNetInfo(ctx, app, now) {
 
 // 結算：依名次排列的四家排名（冠軍在前，其餘依剩牌數）
 export function drawRanking(ctx, g, y) {
-  const order = [0, 1, 2, 3].sort((a, b) => (a === g.winner ? -1 : b === g.winner ? 1 : g.hands[a].length - g.hands[b].length));
-  const cw = 152, gap = 8, x0 = W / 2 - (4 * cw + 3 * gap) / 2, medal = ['#d4af37', '#b8bcc4', '#b87333', '#5a5348'];
+  const slots = [0, 1, 2, 3].filter((l) => !(g.absent && g.absent[l]));
+  const order = slots.sort((a, b) => (a === g.winner ? -1 : b === g.winner ? 1 : g.hands[a].length - g.hands[b].length));
+  const cw = 152, gap = 8, x0 = W / 2 - (order.length * cw + (order.length - 1) * gap) / 2, medal = ['#d4af37', '#b8bcc4', '#b87333', '#5a5348'];
   order.forEach((p, rank) => {
     const x = x0 + rank * (cw + gap), win = p === g.winner;
     rrect(ctx, x, y, x + cw, y + 64, 10, win ? '#5a4210' : T.WOOD, win ? T.GOLD : T.GOLD_DARK, win ? 2.5 : 1.2);
-    drawAvatar(ctx, x + 32, y + 33, 18, g.nameOf(p), p + g.seat);
+    drawAvatar(ctx, x + 32, y + 33, 18, g.nameOf(p), g.serverIdx ? g.serverIdx(p) : p);
     text2(ctx, x + 58, y + 23, String(g.nameOf(p) || '').slice(0, 5) + (p === 0 ? '（你）' : ''), 15, win ? T.GOLD : T.PAPER, null, 'left', UI_FONT, 'normal');
     text2(ctx, x + 58, y + 46, win ? '冠軍' : `剩 ${g.hands[p].length} 張`, 14, win ? T.GOLD : T.MUTED, null, 'left', UI_FONT, 'normal');
     ctx.fillStyle = medal[rank]; ctx.strokeStyle = T.INK; ctx.lineWidth = 1.5;

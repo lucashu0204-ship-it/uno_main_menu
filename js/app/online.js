@@ -5,6 +5,7 @@ import { W } from '../config/layout.js';
 import { T } from '../config/theme.js';
 import { NetClient } from '../net/client.js';
 import { NetGame } from '../net/NetGame.js';
+import { seatGeo } from '../render/lobbyUI.js';
 import { P2PClient } from '../net/p2p.js';
 import { askText } from '../utils/dialog.js';
 
@@ -78,11 +79,13 @@ export class OnlineMixin {
       case 'lobby':
         this.seatT = this.seatT || {};
         m.players.forEach((p, i) => { if (p && !(this.lobby && this.lobby[i] && this.lobby[i].name === p.name)) this.seatT[i] = performance.now(); });
-        this.lobby = m.players; this.roomCode = m.code; if (this.screen !== 'game') this.showLobby(); break;
+        this.lobby = m.players; this.roomCode = m.code; this.settings = m.settings || this.settings;
+        if (m.you != null) this.mySeat = m.you; if (this.screen !== 'game') this.showLobby(); break;
       case 'state': this.onNetState(m); break;
+      case 'kicked': this.leaveOnline(); this.showNetInfo('你已被房主移出房間'); break;
       case 'emote': {
         const e = EMOTES.find((x) => x.id === m.id);
-        if (e && this.game) this.sendEmote((m.seat - this.game.seat + 4) % 4, e, null, true);
+        if (e && this.game) this.sendEmote(this.game.slotOf(m.seat), e, null, true);
         break;
       }
       case 'error':
@@ -97,13 +100,29 @@ export class OnlineMixin {
 
   showLobby() {
     this.modal = 'lobby'; this.lockInput(200);
-    const me = (this.lobby || []).find((p) => p && p.seat === this.mySeat);
-    const host = !!(me && me.host), by = 664;
+    const lobby = this.lobby || [];
+    const me = lobby.find((p) => p && p.seat === this.mySeat);
+    const host = !!(me && me.host), by = 668;
+    const st = this.settings || { turnLimit: 30000, fillBots: true };
+    const humans = lobby.filter(Boolean).length;
     this.ovBtns = [
-      { cx: W / 2 - 90, cy: 232, w: 160, h: 38, text: '複製代碼', style: 'ghost', px: 16, cmd: () => { sfx.play('click'); this.copyRoomCode(); } },
-      { cx: W / 2 + 90, cy: 232, w: 160, h: 38, text: '分享邀請', style: 'ghost', px: 16, cmd: () => { sfx.play('click'); this.shareRoom(); } },
+      { cx: W / 2 - 100, cy: 230, w: 180, h: 64, text: '複製代碼', style: 'ghost', px: 22, cmd: () => { sfx.play('click'); this.copyRoomCode(); } },
+      { cx: W / 2 + 100, cy: 230, w: 180, h: 64, text: '分享邀請', style: 'ghost', px: 22, cmd: () => { sfx.play('click'); this.shareRoom(); } },
     ];
-    if (host) this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
+    if (host) {
+      const order = [30000, 60000, 0, 15000];
+      const next = order[(order.indexOf(st.turnLimit) + 1) % order.length];
+      this.ovBtns.push(
+        { cx: W / 2 - 135, cy: 536, w: 250, h: 64, text: `回合時限：${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}`, style: 'ghost', px: 16, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'settings', turnLimit: next }); } },
+        { cx: W / 2 + 135, cy: 536, w: 250, h: 64, text: `電腦補位：${st.fillBots ? '開' : '關'}`, style: 'ghost', px: 16, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'settings', fillBots: !st.fillBots }); } },
+      );
+      lobby.forEach((p, i) => {                       // 踢人：座位卡右上角
+        if (!p || p.host) return;
+        const g = seatGeo(i);
+        this.ovBtns.push({ cx: g.x2 - 44, cy: g.y1 + 26, w: 70, h: 38, style: 'invisible', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'kick', seat: i }); } });
+      });
+      this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
+    }
     this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
   }
 
@@ -176,7 +195,7 @@ export class OnlineMixin {
   }
 
   playNetEvent(ev, g) {
-    const who = (ev.seat - g.seat + 4) % 4, me = who === 0;
+    const who = g.slotOf(ev.seat), me = who === 0;
     if (ev.type === 'uno') { sfx.play('uno'); this.addPopup(me ? 'UNO!' : `${g.nameOf(who)} UNO!`, T.GOLD, me ? 92 : 60); }
     else if (ev.type === 'caught') { sfx.play('uno'); this.addPopup(me ? '抓到了！' : `${g.nameOf(who)} 抓包！`, T.GOLD, 70); }
     else if (ev.type === 'penalty') { sfx.play('error'); this.addPopup(me ? '忘喊 UNO！' : `${g.nameOf(who)} 忘喊 UNO`, T.SHU, 60); }

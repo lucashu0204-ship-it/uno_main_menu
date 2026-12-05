@@ -12,13 +12,15 @@ const IDLE_AFTER_END = 10 * 60000;   // 結束後沒人操作多久關閉房間
 export class Room {
   constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT } = {}) {
     this.code = code; this.send = send;
-    this.botDelay = botDelay; this.unoGrace = unoGrace; this.turnLimit = turnLimit;
+    this.botDelay = botDelay; this.unoGrace = unoGrace;
+    this.settings = { turnLimit, fillBots: true };   // 房主可調：回合秒數（0 = 不限）、是否補電腦
     this.seats = Array.from({ length: 4 }, () => null); // { name, clientId, bot }
     this.hostId = null; this.game = null; this.timers = new Set();
     this.seq = 0; this.lastSeen = null; this.evId = 0; this.ev = null;
     this.turn = null; this.turnTimer = null; this.timeouts = [0, 0, 0, 0];
   }
 
+  get turnLimit() { return this.settings.turnLimit; }
   get started() { return !!this.game; }
   seatOf(clientId) { return this.seats.findIndex((s) => s && s.clientId === clientId); }
   humanCount() { return this.seats.filter((s) => s && !s.bot).length; }
@@ -54,9 +56,11 @@ export class Room {
   start(clientId) {
     if (clientId !== this.hostId) return this.err(clientId, '只有房主能開始');
     if (this.started) return;
-    this.seats.forEach((s, i) => { if (!s) this.seats[i] = { name: `電腦${i + 1}`, clientId: null, bot: true }; });
+    if (this.settings.fillBots) this.seats.forEach((s, i) => { if (!s) this.seats[i] = { name: `電腦${i + 1}`, clientId: null, bot: true }; });
+    else this.seats = this.seats.filter(Boolean);                        // 不補電腦：只有真人，座位依序排好（2～4 人）
+    if (this.seats.length < 2) { this.seats = this.seats.concat(Array(4 - this.seats.length).fill(null)); return this.err(clientId, '至少需要 2 位玩家，或開啟「電腦補位」'); }
     const humans = this.seats.flatMap((s, i) => (s.bot ? [] : [i]));
-    this.game = new UNOGame(4, 'normal', { humans, names: this.seats.map((s) => s.name) });
+    this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name) });
     this.seq = 0; this.lastSeen = null; this.ev = null; this.timeouts = [0, 0, 0, 0];
     this.game.start();
     this.advance();
@@ -70,6 +74,7 @@ export class Room {
       this.timers.forEach(clearTimeout); this.timers.clear();
       this.game = null; this.ev = null; this.turn = null; this.turnTimer = null;
       this.seats = this.seats.map((s) => (s && s.clientId ? { name: s.name, clientId: s.clientId, bot: false } : null));
+      while (this.seats.length < 4) this.seats.push(null);
       if (!this.seats.some((s) => s && s.clientId === this.hostId)) this.hostId = this.seats.find(Boolean)?.clientId ?? null;
       if (!this.hostId) return this.close();
     }
@@ -135,7 +140,7 @@ export class Room {
     const g = this.game;
     if (this.turnTimer) { clearTimeout(this.turnTimer); this.timers.delete(this.turnTimer); this.turnTimer = null; }
     this.turn = null;
-    if (!g.gameOver && g.isHuman(g.currentPlayer)) {   // 真人回合：開始倒數
+    if (!g.gameOver && g.isHuman(g.currentPlayer) && this.turnLimit > 0) {   // 真人回合：開始倒數（0 = 不限時）
       const turn = (this.turn = { seat: g.currentPlayer, deadline: Date.now() + this.turnLimit });
       this.turnTimer = this.later(this.turnLimit, () => this.onTurnTimeout(turn));
     }
@@ -162,9 +167,31 @@ export class Room {
     this.advance();
   }
 
+  // 房主調整設定（只能在大廳 / 一局結束後）
+  setSettings(clientId, m) {
+    if (clientId !== this.hostId) return this.err(clientId, '只有房主能調整設定');
+    if (this.game && !this.game.gameOver) return this.err(clientId, '對局進行中不能調整');
+    if ([0, 15000, 30000, 60000].includes(m.turnLimit)) this.settings.turnLimit = m.turnLimit;
+    if (typeof m.fillBots === 'boolean') this.settings.fillBots = m.fillBots;
+    if (this.game) return;                         // 結束畫面：等回到房間後再廣播
+    this.broadcastLobby();
+  }
+
+  // 房主踢人（只能在大廳）
+  kick(clientId, seat) {
+    if (clientId !== this.hostId) return this.err(clientId, '只有房主能踢人');
+    if (this.game) return this.err(clientId, '對局進行中不能踢人');
+    const s = this.seats[seat];
+    if (!s || !s.clientId || s.clientId === this.hostId) return;
+    this.send(s.clientId, { t: 'kicked' });
+    this.seats[seat] = null;
+    this.broadcastLobby();
+  }
+
   broadcastLobby() {
-    const players = this.seats.map((s, seat) => s && { seat, name: s.name, host: s.clientId === this.hostId });
-    this.seats.forEach((s) => s?.clientId && this.send(s.clientId, { t: 'lobby', code: this.code, players }));
+    const seats = this.seats.concat(Array(Math.max(0, 4 - this.seats.length)).fill(null));
+    const players = seats.map((s, seat) => s && { seat, name: s.name, host: s.clientId === this.hostId });
+    seats.forEach((s, seat) => s?.clientId && this.send(s.clientId, { t: 'lobby', code: this.code, players, you: seat, settings: { ...this.settings } }));
   }
   broadcastState() {
     const g = this.game;

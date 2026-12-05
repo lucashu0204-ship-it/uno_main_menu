@@ -3,6 +3,19 @@ import { COLOR_HEX, DEEP, TITLE_FONT } from '../config/constants.js';
 import { T } from '../config/theme.js';
 import { rrect, text2 } from './primitives.js';
 import { blend } from '../utils/math.js';
+import { A } from '../config/access.js';
+
+// 色盲輔助：紅▲ 黃● 綠◆ 藍■
+export function drawColorMark(ctx, color, cx, cy, r, fill = T.PAPER, stroke = T.INK) {
+  ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(1, r * 0.22); ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (color === 'red') { ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r * 0.95, cy + r * 0.8); ctx.lineTo(cx - r * 0.95, cy + r * 0.8); ctx.closePath(); }
+  else if (color === 'yellow') ctx.arc(cx, cy, r * 0.9, 0, Math.PI * 2);
+  else if (color === 'green') { ctx.moveTo(cx, cy - r * 1.05); ctx.lineTo(cx + r * 0.9, cy); ctx.lineTo(cx, cy + r * 1.05); ctx.lineTo(cx - r * 0.9, cy); ctx.closePath(); }
+  else if (color === 'blue') ctx.rect(cx - r * 0.8, cy - r * 0.8, r * 1.6, r * 1.6);
+  else return;
+  ctx.fill(); ctx.stroke();
+}
 
 export function drawSymbol(ctx, kind, cx, cy, r, color) {
   const lw = Math.max(2.5, r * 0.24);
@@ -28,6 +41,12 @@ export function drawWildIcon(ctx, cx, cy, r, dim = 0) {
     ctx.beginPath(); ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, r, -Math.PI / 2 * (i + 1), -Math.PI / 2 * i);
     ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  if (A.colorblind && r >= 12) {                       // 色盲輔助：每個色塊加上形狀
+    for (let i = 0; i < 4; i++) {
+      const a = -Math.PI / 2 * (i + 0.5);
+      drawColorMark(ctx, cols[i], cx + Math.cos(a) * r * 0.56, cy + Math.sin(a) * r * 0.56, r * 0.2, dim ? blend(T.PAPER, T.INK, dim) : T.PAPER);
+    }
   }
 }
 export function drawCard(ctx, x, y, w, h, card, dim = 0, glow = null) {
@@ -75,6 +94,11 @@ export function drawCard(ctx, x, y, w, h, card, dim = 0, glow = null) {
       ctx.fillStyle = d(T.PAPER); ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(v, qx, qy);
     }
+  }
+  if (A.colorblind && !card.isWild()) {                // 色盲輔助：牌角加註形狀
+    const mr = h * 0.052, fill = d(T.PAPER);
+    drawColorMark(ctx, card.color, x + w * 0.19, y + h * 0.28, mr, fill);
+    drawColorMark(ctx, card.color, x + w * 0.81, y + h * 0.72, mr, fill);
   }
 }
 export function drawBack(ctx, x, y, w, h, dim = 0) {

@@ -35,6 +35,7 @@ export class GameplayMixin {
 
   humanPlay(idx, color) {
     if (this.online) return this.onlinePlay(idx, color);
+    if (this.game.difficulty === "tutorial") this.tutPlays = (this.tutPlays || 0) + 1;
     this.clearTurnTimer();
     const g = this.game;
     const pos = this.handPos[idx] || [W / 2 - CW / 2, 540];

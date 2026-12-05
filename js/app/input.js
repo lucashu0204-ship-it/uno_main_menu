@@ -1,7 +1,8 @@
 // 指標輸入（觸控/滑鼠）命中判斷
 import { sfx } from '../audio/sfx.js';
 import { EMOTES, H, TABLE_CH, TABLE_CW } from '../config/constants.js';
-import { W, getDrawC } from '../config/layout.js';
+import { W, emoteMenuGeom, getDrawC } from '../config/layout.js';
+import { btnGeom } from '../render/buttons.js';
 import { canvas } from '../core/canvas.js';
 
 export class InputMixin {
@@ -14,12 +15,11 @@ export class InputMixin {
     const my = (clientY - rect.top) * (H / rect.height);
 
     if (this.screen === "game" && this.emoteMenuOpen && !this.modal) {
-      const mx1 = 36, my1 = 178, cols = 3, cw = 148, ch = 50, gap = 8;
-      const mw = cols * cw + (cols + 1) * gap, mh = 4 * ch + 5 * gap + 34;
+      const { mx1, my1, cols, cw, ch, gap, mw, mh } = emoteMenuGeom();
       if (mx >= mx1 && mx <= mx1 + mw && my >= my1 && my <= my1 + mh) {
         for (let idx = 0; idx < 12; idx++) {
           const r = Math.floor(idx / cols), c = idx % cols;
-          const bx = mx1 + gap + c * (cw + gap), by = my1 + 34 + gap + r * (ch + gap);
+          const bx = mx1 + gap + c * (cw + gap), by = my1 + 40 + gap + r * (ch + gap);
           if (mx >= bx && mx <= bx + cw && my >= by && my <= by + ch) {
             if (idx < EMOTES.length) this.sendEmote(0, EMOTES[idx]);
             else { sfx.play("click"); this.emoteMenuOpen = false; }
@@ -31,12 +31,17 @@ export class InputMixin {
     }
 
     const list = this.modal ? this.ovBtns : this.btns;
-    for (let i = list.length - 1; i >= 0; i--) {
-      const b = list[i];
+    let best = null, bestD = Infinity;             // 點擊範圍重疊時，選「離中心最近」的按鍵
+    for (const b of list) {
       if (b.disabled) continue;
-      const hw = (b.hitW || b.w) / 2;
-      const hh = (b.hitH || b.h) / 2;
-      if (Math.abs(mx - b.cx) <= hw && Math.abs(my - b.cy) <= hh) { b.cmd(); return; }
+      const g = btnGeom(b);
+      const dx = Math.abs(mx - b.cx) / (g.hitW / 2), dy = Math.abs(my - b.cy) / (g.hitH / 2);
+      if (dx <= 1 && dy <= 1 && Math.max(dx, dy) < bestD) { bestD = Math.max(dx, dy); best = b; }
+    }
+    if (best) {
+      this.pressed = { b: best, t: performance.now() };   // 按下回饋 + 手機震動
+      try { if (navigator.vibrate) navigator.vibrate(10); } catch { /* 不支援 */ }
+      best.cmd(); return;
     }
     if (this.screen === "game" && this.canAct()) {
       if (this.handLayout) {

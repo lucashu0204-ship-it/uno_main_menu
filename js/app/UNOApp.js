@@ -8,6 +8,7 @@ import { InputMixin } from './input.js';
 import { EmotesMixin } from './emotes.js';
 import { RenderMixin } from './render.js';
 import { OnlineMixin } from './online.js';
+import { TutorialMixin } from './tutorial.js';
 export class UNOApp {
   constructor() {
     this.themeName = "朱漆茶室";
@@ -52,6 +53,7 @@ export class UNOApp {
     if (this.screen === "menu") this.buildMenuButtons();
     else if (this.screen === "mode") this.buildModeButtons();
     else if (this.screen === "game") this.setupGameButtons();
+    else if (this.screen === "tutorial") this.buildTutorialButtons();
     if (this.modal === "changelog") this.openChangelog();
     else if (this.modal === "notice") this.openNotice();
     else if (this.modal === "confirmQuit") this.openConfirmQuit();
@@ -109,4 +111,4 @@ export class UNOApp {
   }
 }
 
-applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin);
+applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin);

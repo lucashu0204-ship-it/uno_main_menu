@@ -24,8 +24,8 @@ export const EMOTES = [
 ];
 export const NAILONG_OBJ = EMOTES.find(e => e.id === "nailong");
 export const TRAIN_OBJ = EMOTES.find(e => e.id === "train");
-export const DIFF_LABEL = { easy: "奶龍", normal: "普通", hard: "困難", online: "多人" };
-export const DIFF_FULL  = { easy: "奶龍模式", normal: "普通模式", hard: "困難模式", online: "多人對戰" };
+export const DIFF_LABEL = { easy: "奶龍", normal: "普通", hard: "困難", online: "多人", tutorial: "教學" };
+export const DIFF_FULL  = { easy: "奶龍模式", normal: "普通模式", hard: "困難模式", online: "多人對戰", tutorial: "新手教學" };
 export const TOTAL_PER_COLOR = 25; // 每色 0×1 + 1-9×2 + Skip/Reverse/+2×2
 
 export const PANEL_W = 236, PANEL_H = 128;

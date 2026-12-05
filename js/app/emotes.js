@@ -1,4 +1,5 @@
 // 語錄表情：選單、AI 回應、氣泡繪製
+import { emoteMenuGeom } from '../config/layout.js';
 import { sfx } from '../audio/sfx.js';
 import { DRAGON_GOLD, EMOTES, NAILONG_OBJ } from '../config/constants.js';
 import { W, getOppPos } from '../config/layout.js';
@@ -110,26 +111,25 @@ export class EmotesMixin {
     if (emBtn && g) {
       const cdLeft = Math.ceil((this.emoteCdUntil - now) / 1000);
       emBtn.disabled = g.gameOver || cdLeft > 0;
-      emBtn.text = cdLeft > 0 ? `冷卻 ${cdLeft}s` : "💬 語錄";
+      emBtn.text = cdLeft > 0 ? `冷卻 ${cdLeft}s` : "語錄";
     }
 
     if (!this.emoteMenuOpen) return;
-    const mx1 = 36, my1 = 178, cols = 3, cw = 148, ch = 50, gap = 8;
-    const mw = cols * cw + (cols + 1) * gap;
-    const mh = 4 * ch + 5 * gap + 34;
-    rrect(ctx, mx1, my1, mx1 + mw, my1 + mh, 12, T.WOOD, T.GOLD, 2);
-    text2(ctx, mx1 + mw / 2, my1 + 18, "選擇茶室語錄", 15, T.GOLD, null);
+    const { mx1, my1, cols, cw, ch, gap, mw, mh } = emoteMenuGeom();
+    rrect(ctx, mx1 + 4, my1 + 8, mx1 + mw + 4, my1 + mh + 8, 14, "rgba(0,0,0,0.45)", null);
+    rrect(ctx, mx1, my1, mx1 + mw, my1 + mh, 14, T.WOOD, T.GOLD, 2.5);
+    text2(ctx, mx1 + mw / 2, my1 + 22, "選擇茶室語錄", 19, T.GOLD, null);
     EMOTES.forEach((em, idx) => {
       const r = Math.floor(idx / cols), c = idx % cols;
       const bx = mx1 + gap + c * (cw + gap);
-      const by = my1 + 34 + gap + r * (ch + gap);
-      rrect(ctx, bx, by, bx + cw, by + ch, 8, blend(T.LACQUER_IN, T.WOOD, 0.4), T.GOLD_DARK, 1.5);
-      rrect(ctx, bx + 8, by + 11, bx + 36, by + 39, 5, em.bg, null);
-      text2(ctx, bx + 22, by + 25, em.stamp, 15, em.fg, null);
-      text2(ctx, bx + 44, by + 25, em.text, 15, T.PAPER, null, "left");
+      const by = my1 + 40 + gap + r * (ch + gap);
+      rrect(ctx, bx, by, bx + cw, by + ch, 10, blend(T.LACQUER_IN, T.WOOD, 0.4), T.GOLD_DARK, 1.8);
+      rrect(ctx, bx + 9, by + 14, bx + 45, by + 50, 7, em.bg, null);
+      text2(ctx, bx + 27, by + 33, em.stamp, 19, em.fg, null);
+      text2(ctx, bx + 54, by + 33, em.text, 18, T.PAPER, null, "left");
     });
-    const cx = mx1 + gap + 2 * (cw + gap), cy = my1 + 34 + gap + 3 * (ch + gap);
-    rrect(ctx, cx, cy, cx + cw, cy + ch, 8, T.SHU, T.GOLD_DARK, 1.5);
-    text2(ctx, cx + cw / 2, cy + ch / 2, "關閉選單", 15, T.PAPER, null);
+    const cx = mx1 + gap + 2 * (cw + gap), cy = my1 + 40 + gap + 3 * (ch + gap);
+    rrect(ctx, cx, cy, cx + cw, cy + ch, 10, T.SHU, T.GOLD_DARK, 1.8);
+    text2(ctx, cx + cw / 2, cy + ch / 2, "關閉選單", 19, T.PAPER, null);
   }
 }
