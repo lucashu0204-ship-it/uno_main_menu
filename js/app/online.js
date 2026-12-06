@@ -135,7 +135,7 @@ export class OnlineMixin {
     else { this.toast = { text: '無法自動複製，請在視窗中複製', t0: performance.now() }; showCodeSheet(code); }
   }
 
-  // 分享：只分享「代碼」文字（不帶網址欄位，否則 LINE 等 App 會只取網址、丟掉代碼）
+  // 分享房間代碼文字，不附網址
   async shareRoom() {
     const code = this.roomCode, text = `UNO 和風版 房間代碼：${code}\n（遊戲 → 多人連線 → 加入房間，輸入代碼）`;
     if (typeof navigator !== 'undefined' && navigator.share) {

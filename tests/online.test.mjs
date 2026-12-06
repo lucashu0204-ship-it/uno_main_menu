@@ -36,7 +36,7 @@ const canvas = { getContext: () => deep(), addEventListener: (n, f) => (handlers
 Object.assign(globalThis, {
   window: globalThis, document: { getElementById: () => canvas, documentElement: {}, createElement: () => ({ getContext: () => deep() }) },
   innerWidth: 1360, innerHeight: 720, devicePixelRatio: 1, PointerEvent: function () {}, addEventListener() {},
-  requestAnimationFrame: (f) => { frame = f; }, location: { protocol: 'https:', host: 'test' }, Peer: FakePeer, __UNO_ROOM_OPTS: { botDelay: 5 }, __askText: async () => '測試員',
+  requestAnimationFrame: (f) => { frame = f; }, location: { protocol: 'https:', host: 'test', href: 'https://test/' }, Peer: FakePeer, __UNO_ROOM_OPTS: { botDelay: 5 }, __askText: async () => '測試員',
 });
 // 假的剪貼簿 / 分享 / 後備視窗，用來檢查複製與分享的行為
 const calls = { copied: null, shared: null, shareCount: 0, sheet: null };
@@ -86,7 +86,7 @@ check(calls.copied === null, '按下當下不應執行複製（要等放開）')
 handlers.pointerup({}); await sleep(30);
 check(calls.copied === app.roomCode, '放開後應複製房間代碼：' + calls.copied);
 check(app.toast && /已複製代碼/.test(app.toast.text), '成功時應顯示「已複製代碼」');
-// 分享：內容要含代碼，而且不能帶 url 欄位（否則 LINE 等 App 會只分享網址）
+// 分享：內容要含代碼，而且不能帶 url 欄位
 await click(780, 230); handlers.pointerup({}); await sleep(30);
 check(calls.shared && calls.shared.text.includes(app.roomCode), '分享內容應含房間代碼：' + JSON.stringify(calls.shared));
 check(calls.shared && calls.shared.url === undefined, '分享時不應帶 url 欄位');
