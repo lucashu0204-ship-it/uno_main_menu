@@ -1082,7 +1082,7 @@ class ScreensMixin {
       { id: "menu",     text: tut ? "離開教學" : "主選單", icon: "home", cmd: () => { sfx.play("click"); this.onRequestMainMenu(); } },
       { id: "settings", text: "設定",   icon: "gear", cmd: () => { sfx.play("click"); this.openSettings(); } },
       { id: "full",     text: "全螢幕", icon: "full", disabled: !canFullscreen(), cmd: () => { sfx.play("click"); toggleFullscreen(); } },
-    ].map((b) => ({ ...b, cy: 32, w: 120, h: 54, compact: true, style: "ghost", px: 20, disabled: !!b.disabled }));
+    ].map((b) => ({ ...b, cy: 92, w: 120, h: 54, compact: true, style: "ghost", px: 20, disabled: !!b.disabled }));
     let right = W - 14;
     for (const b of top) { const w = btnGeom(b).w; b.cx = right - w / 2; right -= w + 10; }
     this.btns = [
