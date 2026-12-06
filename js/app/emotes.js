@@ -24,7 +24,9 @@ export class EmotesMixin {
     // 語錄覆寫只保留在 AI 端（AI 的「我才是奶龍」「菜就多練」由 customText 傳入），玩家按什麼就顯示什麼
     const text = customText || emoteObj.text;
     const isDragon = text.includes("奶龍");
-    sfx.play(isDragon ? "nailong" : "emote");
+    if (text === "我是奶龍") sfx.playVoice("nailong");
+    else if (text === "我才是奶龍") sfx.playVoice("reply");
+    else sfx.play(isDragon ? "nailong" : "emote");
     this.emotes = this.emotes.filter(e => e.player !== playerIdx);
     this.emotes.push({
       player: playerIdx, stamp: emoteObj.stamp, text,

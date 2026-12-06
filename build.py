@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把 ES Modules 版本打包成單一 HTML（dist/uno.html），可直接雙擊或傳到手機開啟。
 用法：python3 build.py"""
-import re, pathlib
+import re, pathlib, base64
 
 root = pathlib.Path(__file__).parent
 js = root / "js"
@@ -28,6 +28,10 @@ html = (root / "index.html").read_text(encoding="utf-8")
 css = (root / "css" / "style.css").read_text(encoding="utf-8")
 html = html.replace('<link rel="stylesheet" href="css/style.css">', "<style>\n" + css + "</style>")
 html = html.replace('<script type="module" src="js/main.js"></script>', "<script>\n" + bundle + "\n</script>")
+# 單檔版也內嵌語音，維持 dist/uno.html 可獨立使用。
+for name in ("我是.mp3", "我才是.mp3"):
+    encoded = base64.b64encode((root / "audio" / name).read_bytes()).decode("ascii")
+    html = html.replace(f"'audio/{name}'", f"'data:audio/mpeg;base64,{encoded}'")
 out = root / "dist" / "uno.html"
 out.parent.mkdir(exist_ok=True)
 out.write_text(html, encoding="utf-8")

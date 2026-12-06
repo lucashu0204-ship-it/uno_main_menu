@@ -5,6 +5,7 @@ import { midi } from './score.js';
 export class SoundEngine {
   constructor() {
     this.ctx = null; this.music = null; this.sfxOut = null;
+    this.voiceOut = null; this.voiceBuffers = new Map(); this.voiceLoad = null;
     this.volume = 12; this._bgmVolume = 10; this.bgmEnabled = true;
   }
   get bgmVolume() { return this._bgmVolume; }
@@ -18,7 +19,10 @@ export class SoundEngine {
         this.ctx = new AudioCtx();
         const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 9000;
         this.sfxOut = this.ctx.createGain(); this.sfxOut.connect(lp); lp.connect(this.ctx.destination);
+        // 語音音效走獨立輸出，不會改動或中斷背景音樂的音量與播放。
+        this.voiceOut = this.ctx.createGain(); this.voiceOut.connect(this.ctx.destination);
         this.music = new Music(this.ctx, this.ctx.destination);
+        this.loadVoiceClips();
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
@@ -30,6 +34,31 @@ export class SoundEngine {
   toggleBGM() {
     this.bgmEnabled = !this.bgmEnabled;
     if (this.bgmEnabled) { this.init(); this.startBGM(); } else this.stopBGM();
+  }
+
+  loadVoiceClips() {
+    if (!this.ctx || this.voiceLoad) return this.voiceLoad;
+    const clips = { nailong: 'audio/我是.mp3', reply: 'audio/我才是.mp3' };
+    this.voiceLoad = Promise.all(Object.entries(clips).map(async ([name, path]) => {
+      const response = await fetch(new URL(path, document.baseURI));
+      if (!response.ok) throw new Error(`音效載入失敗：${path}`);
+      const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+      this.voiceBuffers.set(name, buffer);
+    })).catch((e) => { console.warn(e); this.voiceLoad = null; });
+    return this.voiceLoad;
+  }
+
+  async playVoice(name) {
+    this.init();
+    if (!this.ctx || !this.voiceOut || this.volume <= 0) return;
+    if (!this.voiceBuffers.has(name)) await this.loadVoiceClips();
+    const buffer = this.voiceBuffers.get(name);
+    if (!buffer || this.ctx.state !== 'running') return;
+    this.voiceOut.gain.setTargetAtTime(Math.pow(this.volume / 20, 1.3) * 0.9, this.ctx.currentTime, 0.015);
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.voiceOut);
+    source.start();
   }
 
   // ---- 操作音效 ----
