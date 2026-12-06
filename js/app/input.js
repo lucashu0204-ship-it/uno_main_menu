@@ -33,14 +33,21 @@ export class InputMixin {
     const list = this.modal ? this.ovBtns : this.btns;
     let best = null, bestD = Infinity;             // 點擊範圍重疊時，選「離中心最近」的按鍵
     for (const b of list) {
-      if (b.disabled) continue;
+      if (b.disabled && !b.hint) continue;
       const g = btnGeom(b);
       const dx = Math.abs(mx - b.cx) / (g.hitW / 2), dy = Math.abs(my - b.cy) / (g.hitH / 2);
       if (dx <= 1 && dy <= 1 && Math.max(dx, dy) < bestD) { bestD = Math.max(dx, dy); best = b; }
     }
+    if (best && best.disabled) {                       // 停用的按鍵：用提示說明原因（而不是毫無反應）
+      sfx.play("error");
+      if (this.screen === "game") this.addPopup(best.hint, "#f4acb7", 44);
+      else this.toast = { text: best.hint, t0: performance.now() };
+      return;
+    }
     if (best) {
       this.pressed = { b: best, t: performance.now() };   // 按下回饋 + 手機震動
       try { if (navigator.vibrate) navigator.vibrate(10); } catch { /* 不支援 */ }
+      if (best.gesture) { this.gestureCmd = { fn: best.cmd, t: performance.now() }; return; }   // 複製 / 分享：等手指放開再執行
       best.cmd(); return;
     }
     if (this.screen === "game" && this.canAct()) {
@@ -66,5 +73,11 @@ export class InputMixin {
       }
       this.selectedIdx = null;
     }
+  }
+
+  // 需要「使用者操作」的動作（複製、分享）：iOS 等瀏覽器只承認手指「放開」或點擊事件，按下時執行會被擋
+  flushGesture() {
+    const g = this.gestureCmd; this.gestureCmd = null;
+    if (g && performance.now() - g.t < 3000) g.fn();
   }
 }

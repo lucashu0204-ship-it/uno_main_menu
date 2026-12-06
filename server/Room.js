@@ -1,18 +1,18 @@
 // 一個房間 = 可連續多局的 UNO（打完可「回到房間」再戰）。與網路層無關：用 send(clientId, msg) 回傳訊息，方便測試。
-import { UNOGame } from '../js/game/UNOGame.js';
+import { UNOGame, UNO_GRACE_MS } from '../js/game/UNOGame.js';
 import { snapshotFor } from '../js/game/view.js';
 
 const COLORS = ['red', 'yellow', 'green', 'blue'];
 const BOT_DELAY = 900;               // 電腦出牌間隔（毫秒）
-const UNO_GRACE = 3000;              // 剩一張牌後的喊 UNO 寬限時間
+const UNO_GRACE = UNO_GRACE_MS;      // 兩秒規則：剩一張牌後 2 秒內出牌者可先喊，期間不能被抓
 const TURN_LIMIT = 30000;            // 真人每回合時限
 const MAX_TIMEOUTS = 2;              // 連續超時幾次後由電腦接手
 const IDLE_AFTER_END = 10 * 60000;   // 結束後沒人操作多久關閉房間
 
 export class Room {
-  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT } = {}) {
+  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT, botReact = null } = {}) {
     this.code = code; this.send = send;
-    this.botDelay = botDelay; this.unoGrace = unoGrace;
+    this.botDelay = botDelay; this.unoGrace = unoGrace; this.botReact = botReact;
     this.settings = { turnLimit, fillBots: true };   // 房主可調：回合秒數（0 = 不限）、是否補電腦
     this.seats = Array.from({ length: 4 }, () => null); // { name, clientId, bot }
     this.hostId = null; this.game = null; this.timers = new Set();
@@ -61,6 +61,7 @@ export class Room {
     if (this.seats.length < 2) { this.seats = this.seats.concat(Array(4 - this.seats.length).fill(null)); return this.err(clientId, '至少需要 2 位玩家，或開啟「電腦補位」'); }
     const humans = this.seats.flatMap((s, i) => (s.bot ? [] : [i]));
     this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name) });
+    this.game.unoGraceMs = this.unoGrace;                              // 規則層與房間用同一個緩衝時間
     this.seq = 0; this.lastSeen = null; this.ev = null; this.timeouts = [0, 0, 0, 0];
     this.game.start();
     this.advance();
@@ -90,14 +91,8 @@ export class Room {
     if (!g.playCard(seat, idx, card.isWild() ? color : null)) return this.advance();
     this.timeouts[seat] = 0;
     if (!g.gameOver && g.hands[seat].length === 1) {
-      g.unoPending = seat;
-      this.later(this.unoGrace, () => {
-        if (g.unoPending !== seat || g.gameOver) return;
-        g.unoPending = null; g.drawFromPile(seat, 2);
-        g.message = `${g.nameOf(seat)} 忘了喊 UNO！罰抽 2 張`;
-        this.setEv('penalty', seat);
-        this.advance();
-      });
+      g.unoPending = seat; g.unoSince = Date.now();
+      this.scheduleBotCatch(seat);
     }
     this.advance();
   }
@@ -116,8 +111,27 @@ export class Room {
     if (p === null || p === undefined) return this.err(clientId, '現在不需要喊 UNO');
     g.unoPending = null;
     if (p === seat) { g.message = `${g.nameOf(seat)} 喊了 UNO！`; this.setEv('uno', seat); }
+    else if (Date.now() < g.unoUntil()) {                                 // 兩秒規則：緩衝期內不能抓
+      g.unoPending = p;
+      return this.err(clientId, `還不能抓！${g.nameOf(p)} 有 ${this.unoGrace / 1000} 秒可以先喊`);
+    }
     else { g.drawFromPile(p, 2); g.message = `${g.nameOf(seat)} 抓到 ${g.nameOf(p)} 忘喊 UNO！罰抽 2 張`; this.setEv('caught', seat); }
     this.advance();
+  }
+
+  // 有電腦在場時：超過 2 秒仍沒喊，電腦會（稍有反應時間後）抓人；全是真人時只有真人能抓
+  scheduleBotCatch(seat) {
+    const g = this.game, bots = this.seats.flatMap((s, i) => (s && s.bot && i !== seat ? [i] : []));
+    if (!bots.length) return;
+    const react = this.botReact ?? 300 + Math.random() * 900;
+    this.later(this.unoGrace + react, () => {
+      if (this.game !== g || g.unoPending !== seat || g.gameOver) return;
+      const c = bots[Math.floor(Math.random() * bots.length)];
+      g.unoPending = null; g.drawFromPile(seat, 2);
+      g.message = `${g.nameOf(c)} 抓到 ${g.nameOf(seat)} 忘喊 UNO！罰抽 2 張`;
+      this.setEv('caught', c);
+      this.advance();
+    });
   }
 
   emote(clientId, id) {
@@ -197,8 +211,9 @@ export class Room {
     const g = this.game;
     if (g.lastAction !== this.lastSeen) { this.lastSeen = g.lastAction; this.seq++; }   // 有新動作 → 客戶端播動畫
     const turnMs = this.turn ? Math.max(0, this.turn.deadline - Date.now()) : null;
+    const unoLeft = g.unoPending != null ? Math.max(0, g.unoUntil() - Date.now()) : null;    // 剩 1 張者的緩衝剩餘毫秒
     this.seats.forEach((s, seat) => s?.clientId && this.send(s.clientId,
-      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs }));
+      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs, unoLeft }));
   }
   err(clientId, msg) { this.send(clientId, { t: 'error', msg }); }
   later(ms, fn) { const h = setTimeout(() => { this.timers.delete(h); fn(); }, ms); this.timers.add(h); return h; }

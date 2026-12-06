@@ -3,6 +3,9 @@ import { ZH_COLOR } from '../config/constants.js';
 import { Card, createDeck } from './Card.js';
 import { aiPlayEasy, aiPlayHard, aiPlayNormal } from './ai.js';
 
+// UNO 兩秒規則：剛剩 1 張牌時，出牌者有 2 秒可以先喊（這段時間不能被抓）；2 秒後才可能被抓
+export const UNO_GRACE_MS = 2000;
+
 export class UNOGame {
   constructor(numPlayers = 4, difficulty = "normal", { humans = [0], names = null } = {}) {
     this.numPlayers = numPlayers;
@@ -80,6 +83,9 @@ export class UNOGame {
 
   isHuman(seat) { return this.humans.has(seat); }
 
+  // 剩 1 張牌的人「受保護」到這個時間點（毫秒時間戳）
+  unoUntil() { return (this.unoSince || 0) + (this.unoGraceMs ?? UNO_GRACE_MS); }
+
   nameOf(seat) {
     if (this.names) return this.names[seat];
     if (seat === 0) return "你";
@@ -106,7 +112,7 @@ export class UNOGame {
     if (cardIdx < 0 || cardIdx >= hand.length) return false;
     const card = hand[cardIdx];
     if (!this.canPlay(card)) { this.message = "這張牌不能出！"; return false; }
-    if (this.unoPending === playerIdx && !this.isHuman(playerIdx)) this.unoPending = null;
+    if (this.unoPending === playerIdx) this.unoPending = null;
 
     hand.splice(cardIdx, 1);
     this.discardPile.push(card);
@@ -147,8 +153,8 @@ export class UNOGame {
       if (Math.random() >= forgetChance) {
         this.message = msg + "，UNO!";
       } else {
-        this.unoPending = playerIdx;
-        this.message = msg + `（${who} 忘記喊 UNO！快按 UNO! 抓）`;
+        this.unoPending = playerIdx; this.unoSince = Date.now();
+        this.message = msg + `（${who} 忘記喊 UNO！2 秒後可按 UNO! 抓）`;
       }
     }
 
@@ -183,6 +189,7 @@ export class UNOGame {
         drawn++;
       }
     }
+    if (this.unoPending === playerIdx) this.unoPending = null;     // 又抽牌了，不再是剩 1 張
     this.lastAction = { kind: "draw", player: playerIdx, count: drawn };
     return drawn;
   }

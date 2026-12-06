@@ -193,6 +193,10 @@ function drawBtn(ctx, b, press = 0) {
     ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = 2; ctx.beginPath();
     ctx.moveTo(x1 + r, top + sink + 3.5); ctx.lineTo(x2 - r, top + sink + 3.5); ctx.stroke();
   }
+  if (b.pulse) {                                                                                   // 提示「現在該按」
+    const k = 0.5 + 0.5 * Math.sin(performance.now() / 140);
+    rrect(ctx, x1 - 7, top - 7 + sink, x2 + 7, bot + 7 + sink, r + 6, null, `rgba(244,211,94,${0.35 + 0.55 * k})`, 5);
+  }
   const cy = b.cy + sink;
   if (!b.text) return;
   if (b.icon) {
@@ -374,6 +378,9 @@ function aiChooseColorHard(game, hand) {
 // ===== js/game/UNOGame.js =====
 // 遊戲規則與狀態（不含 UI）
 
+// UNO 兩秒規則：剛剩 1 張牌時，出牌者有 2 秒可以先喊（這段時間不能被抓）；2 秒後才可能被抓
+const UNO_GRACE_MS = 2000;
+
 class UNOGame {
   constructor(numPlayers = 4, difficulty = "normal", { humans = [0], names = null } = {}) {
     this.numPlayers = numPlayers;
@@ -451,6 +458,9 @@ class UNOGame {
 
   isHuman(seat) { return this.humans.has(seat); }
 
+  // 剩 1 張牌的人「受保護」到這個時間點（毫秒時間戳）
+  unoUntil() { return (this.unoSince || 0) + (this.unoGraceMs ?? UNO_GRACE_MS); }
+
   nameOf(seat) {
     if (this.names) return this.names[seat];
     if (seat === 0) return "你";
@@ -477,7 +487,7 @@ class UNOGame {
     if (cardIdx < 0 || cardIdx >= hand.length) return false;
     const card = hand[cardIdx];
     if (!this.canPlay(card)) { this.message = "這張牌不能出！"; return false; }
-    if (this.unoPending === playerIdx && !this.isHuman(playerIdx)) this.unoPending = null;
+    if (this.unoPending === playerIdx) this.unoPending = null;
 
     hand.splice(cardIdx, 1);
     this.discardPile.push(card);
@@ -518,8 +528,8 @@ class UNOGame {
       if (Math.random() >= forgetChance) {
         this.message = msg + "，UNO!";
       } else {
-        this.unoPending = playerIdx;
-        this.message = msg + `（${who} 忘記喊 UNO！快按 UNO! 抓）`;
+        this.unoPending = playerIdx; this.unoSince = Date.now();
+        this.message = msg + `（${who} 忘記喊 UNO！2 秒後可按 UNO! 抓）`;
       }
     }
 
@@ -554,6 +564,7 @@ class UNOGame {
         drawn++;
       }
     }
+    if (this.unoPending === playerIdx) this.unoPending = null;     // 又抽牌了，不再是剩 1 張
     this.lastAction = { kind: "draw", player: playerIdx, count: drawn };
     return drawn;
   }
@@ -1206,20 +1217,22 @@ class GameplayMixin {
     const prevColor = g.currentColor;
     this.busy = true;
     if (!g.playCard(0, idx, color)) { this.busy = false; return; }
+    clearTimeout(this.unoTimer);
     if (g.hands[0].length === 1) {
-      g.unoPending = 0;
-      clearTimeout(this.unoTimer);
-      const unoGrace = g.difficulty === "easy" ? 4000 : 2500;
+      g.unoPending = 0; g.unoSince = Date.now();
+      // 兩秒規則：2 秒內你可以先喊；超過 2 秒，對手才會（稍有反應時間後）抓你
+      const lenient = g.difficulty === "easy" || g.difficulty === "tutorial";
+      const react = lenient ? 1500 + Math.random() * 1500 : (g.difficulty === "hard" ? 150 + Math.random() * 450 : 300 + Math.random() * 900);
       this.unoTimer = setTimeout(() => {
         if (this.game === g && !g.gameOver && g.unoPending === 0) {
           g.unoPending = null;
-          const pColor = g.currentColor;
+          const catcher = 1 + Math.floor(Math.random() * 3), pColor = g.currentColor;
           g.drawFromPile(0, 2);
-          g.message = "你忘了喊 UNO！罰抽 2 張";
+          g.message = `${g.nameOf(catcher)} 抓到你忘喊 UNO！罰抽 2 張`;
           sfx.play("error");
           this.triggerActionAnim(g.lastAction, pColor, () => {});
         }
-      }, unoGrace);
+      }, UNO_GRACE_MS + react);
     }
     this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn(), start);
   }
@@ -1231,6 +1244,7 @@ class GameplayMixin {
     const g = this.game;
     this.selectedIdx = null;
     this.busy = true;
+    if (g.unoPending === 0) { g.unoPending = null; clearTimeout(this.unoTimer); }   // 抽牌了就不用喊 UNO
     const prevColor = g.currentColor;
     g.playerDraw();
     this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn());
@@ -1260,10 +1274,15 @@ class GameplayMixin {
       this.addPopup("UNO!", T.GOLD, 92);
     } else if ([1, 2, 3].includes(g.unoPending)) {
       const p = g.unoPending;
+      if (Date.now() < g.unoUntil()) {                       // 兩秒規則：對方還在緩衝期，不能抓
+        g.message = `還不能抓！${g.nameOf(p)} 有 2 秒可以先喊`;
+        sfx.play("error"); this.addPopup("還不能抓", "#f4acb7", 56);
+        return;
+      }
       g.unoPending = null;
       const prevColor = g.currentColor;
       g.drawFromPile(p, 2);
-      g.message = `抓到對手 ${p} 忘喊 UNO！罰抽 2 張`;
+      g.message = `抓到 ${g.nameOf(p)} 忘喊 UNO！罰抽 2 張`;
       sfx.play("uno");
       this.addPopup("抓到了！", T.GOLD, 70);
       this.triggerActionAnim(g.lastAction, prevColor, () => {});
@@ -1445,14 +1464,21 @@ class InputMixin {
     const list = this.modal ? this.ovBtns : this.btns;
     let best = null, bestD = Infinity;             // 點擊範圍重疊時，選「離中心最近」的按鍵
     for (const b of list) {
-      if (b.disabled) continue;
+      if (b.disabled && !b.hint) continue;
       const g = btnGeom(b);
       const dx = Math.abs(mx - b.cx) / (g.hitW / 2), dy = Math.abs(my - b.cy) / (g.hitH / 2);
       if (dx <= 1 && dy <= 1 && Math.max(dx, dy) < bestD) { bestD = Math.max(dx, dy); best = b; }
     }
+    if (best && best.disabled) {                       // 停用的按鍵：用提示說明原因（而不是毫無反應）
+      sfx.play("error");
+      if (this.screen === "game") this.addPopup(best.hint, "#f4acb7", 44);
+      else this.toast = { text: best.hint, t0: performance.now() };
+      return;
+    }
     if (best) {
       this.pressed = { b: best, t: performance.now() };   // 按下回饋 + 手機震動
       try { if (navigator.vibrate) navigator.vibrate(10); } catch { /* 不支援 */ }
+      if (best.gesture) { this.gestureCmd = { fn: best.cmd, t: performance.now() }; return; }   // 複製 / 分享：等手指放開再執行
       best.cmd(); return;
     }
     if (this.screen === "game" && this.canAct()) {
@@ -1478,6 +1504,12 @@ class InputMixin {
       }
       this.selectedIdx = null;
     }
+  }
+
+  // 需要「使用者操作」的動作（複製、分享）：iOS 等瀏覽器只承認手指「放開」或點擊事件，按下時執行會被擋
+  flushGesture() {
+    const g = this.gestureCmd; this.gestureCmd = null;
+    if (g && performance.now() - g.t < 3000) g.fn();
   }
 }
 
@@ -2244,12 +2276,14 @@ class RenderMixin {
     rrect(ctx, W / 2 - 330, 476, W / 2 + 330, 522, 10, T.WOOD, T.GOLD_DARK, 1.8);
     text2(ctx, W / 2, 499, g.message, 21, T.PAPER, null, "center", UI_FONT, "normal");
 
+    // UNO 兩秒規則：剛剩 1 張的人有 2 秒可以先喊（期間不能被抓）；超過 2 秒才能被抓
+    const unoNow = Date.now(), unoLeft = g.unoPending != null ? Math.max(0, g.unoUntil() - unoNow) : 0, unoSec = (unoLeft / 1000).toFixed(1);
     if ([1, 2, 3].includes(g.unoPending) && !g.gameOver) {
-      rrect(ctx, W / 2 - 200, 442, W / 2 + 200, 472, 7, "#3b2610", T.GOLD, 2);
-      text2(ctx, W / 2, 457, `${g.nameOf(g.unoPending)} 忘喊 UNO！快點 UNO! 抓`, 16, T.GOLD, null);
+      rrect(ctx, W / 2 - 230, 441, W / 2 + 230, 473, 8, "#3b2610", T.GOLD, 2);
+      text2(ctx, W / 2, 457, unoLeft > 0 ? `${g.nameOf(g.unoPending)} 剩 1 張！${unoSec} 秒後可以抓` : `${g.nameOf(g.unoPending)} 忘喊 UNO！快按 UNO! 抓`, 20, T.GOLD, null, "center", UI_FONT, "normal");
     } else if (g.unoPending === 0 && !g.gameOver) {
-      rrect(ctx, W / 2 - 170, 442, W / 2 + 170, 472, 7, "#3d1514", T.SHU, 2);
-      text2(ctx, W / 2, 457, "快點擊右下角 UNO! 喊聲", 16, "#ffccd5", null);
+      rrect(ctx, W / 2 - 230, 441, W / 2 + 230, 473, 8, "#3d1514", T.SHU, 2);
+      text2(ctx, W / 2, 457, unoLeft > 0 ? `快按 UNO！還有 ${unoSec} 秒` : "快按 UNO！否則會被抓", 20, "#ffccd5", null, "center", UI_FONT, "normal");
     }
 
     const hideN = (this.ovHide && this.ovHide[0] === 0) ? this.ovHide[1] : 0;
@@ -2267,7 +2301,14 @@ class RenderMixin {
       if (b.id === "full" || b.id === "settings" || b.id === "menu") b.disabled = false;
       if (b.id === "sort") b.disabled = g.gameOver || g.hands[0].length <= 1;
       if (b.id === "draw") { b.text = pend ? `抽 ${pend} 張` : "抽牌"; b.disabled = !this.canAct(); }
-      if (b.id === "uno") b.disabled = g.gameOver;
+      if (b.id === "uno") {
+        const p = g.unoPending, other = p != null && p !== 0, waiting = other && unoLeft > 0;
+        b.disabled = g.gameOver || waiting;                                           // 對方還在 2 秒緩衝期：不能抓
+        b.hint = waiting ? `還不能抓！${g.nameOf(p)} 有 2 秒可以先喊` : null;
+        b.pulse = !g.gameOver && ((p === 0) || (other && !waiting));                  // 該按的時候閃爍
+        b.color = other && !waiting ? "#c47a12" : T.SHU;
+        b.text = waiting ? `等 ${unoSec}s` : other ? "抓 UNO!" : "UNO!";
+      }
       this.drawButton(b);
     });
     this.renderEmotes(now);
@@ -2386,11 +2427,12 @@ class RenderMixin {
         "◆ 房間設定：回合秒數、電腦補位、踢人（2～3 人也能開戰）",
         "◆ 色盲輔助：牌上加註形狀符號（設定中開啟）",
         "◆ 新手教學：規則說明＋教學局，隨時可離開",
+        "◆ UNO 兩秒規則：2 秒內可先喊，超過 2 秒才能被抓",
         "◆ 全新手機版按鍵：更大、更好按，按下有回饋",
         "◆ 全新配樂：古箏、長笛與殘響，四段組曲循環"
       ];
       logs.forEach((line, i) => {
-        text2(ctx, x1 + 46, y1 + 124 + i * 43, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
+        text2(ctx, x1 + 46, y1 + 118 + i * 37, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
       });
       text2(ctx, W / 2, y1 + 352, "iPhone：分享 → 加入主畫面　Android：安裝應用程式", 16, T.MUTED, null, "center", UI_FONT, "normal");
     } else if (this.modal === "notice") {
@@ -2506,8 +2548,11 @@ class NetGame extends UNOGame {
     this.currentPlayer = slotOf(s.currentPlayer);
     this.pendingDraw = s.pendingDraw; this.mustDraw = s.pendingDraw > 0;
     this.message = s.message; this.unoPending = slotOf(s.unoPending);
+    this._unoUntil = s.unoLeft != null ? Date.now() + s.unoLeft : 0;
     this.gameOver = s.gameOver; this.winner = slotOf(s.winner);
   }
+
+  unoUntil() { return this._unoUntil || 0; }
 
   // 保持本機手牌的顯示順序（理牌後不被伺服器順序打亂）；新抽到的牌放最後面，抽牌動畫才會隱藏對的牌
   keepOrder(cards, prevKeys) {
@@ -2551,15 +2596,15 @@ function snapshotFor(game, seat) {
 
 const COLORS = ['red', 'yellow', 'green', 'blue'];
 const BOT_DELAY = 900;               // 電腦出牌間隔（毫秒）
-const UNO_GRACE = 3000;              // 剩一張牌後的喊 UNO 寬限時間
+const UNO_GRACE = UNO_GRACE_MS;      // 兩秒規則：剩一張牌後 2 秒內出牌者可先喊，期間不能被抓
 const TURN_LIMIT = 30000;            // 真人每回合時限
 const MAX_TIMEOUTS = 2;              // 連續超時幾次後由電腦接手
 const IDLE_AFTER_END = 10 * 60000;   // 結束後沒人操作多久關閉房間
 
 class Room {
-  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT } = {}) {
+  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT, botReact = null } = {}) {
     this.code = code; this.send = send;
-    this.botDelay = botDelay; this.unoGrace = unoGrace;
+    this.botDelay = botDelay; this.unoGrace = unoGrace; this.botReact = botReact;
     this.settings = { turnLimit, fillBots: true };   // 房主可調：回合秒數（0 = 不限）、是否補電腦
     this.seats = Array.from({ length: 4 }, () => null); // { name, clientId, bot }
     this.hostId = null; this.game = null; this.timers = new Set();
@@ -2608,6 +2653,7 @@ class Room {
     if (this.seats.length < 2) { this.seats = this.seats.concat(Array(4 - this.seats.length).fill(null)); return this.err(clientId, '至少需要 2 位玩家，或開啟「電腦補位」'); }
     const humans = this.seats.flatMap((s, i) => (s.bot ? [] : [i]));
     this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name) });
+    this.game.unoGraceMs = this.unoGrace;                              // 規則層與房間用同一個緩衝時間
     this.seq = 0; this.lastSeen = null; this.ev = null; this.timeouts = [0, 0, 0, 0];
     this.game.start();
     this.advance();
@@ -2637,14 +2683,8 @@ class Room {
     if (!g.playCard(seat, idx, card.isWild() ? color : null)) return this.advance();
     this.timeouts[seat] = 0;
     if (!g.gameOver && g.hands[seat].length === 1) {
-      g.unoPending = seat;
-      this.later(this.unoGrace, () => {
-        if (g.unoPending !== seat || g.gameOver) return;
-        g.unoPending = null; g.drawFromPile(seat, 2);
-        g.message = `${g.nameOf(seat)} 忘了喊 UNO！罰抽 2 張`;
-        this.setEv('penalty', seat);
-        this.advance();
-      });
+      g.unoPending = seat; g.unoSince = Date.now();
+      this.scheduleBotCatch(seat);
     }
     this.advance();
   }
@@ -2663,8 +2703,27 @@ class Room {
     if (p === null || p === undefined) return this.err(clientId, '現在不需要喊 UNO');
     g.unoPending = null;
     if (p === seat) { g.message = `${g.nameOf(seat)} 喊了 UNO！`; this.setEv('uno', seat); }
+    else if (Date.now() < g.unoUntil()) {                                 // 兩秒規則：緩衝期內不能抓
+      g.unoPending = p;
+      return this.err(clientId, `還不能抓！${g.nameOf(p)} 有 ${this.unoGrace / 1000} 秒可以先喊`);
+    }
     else { g.drawFromPile(p, 2); g.message = `${g.nameOf(seat)} 抓到 ${g.nameOf(p)} 忘喊 UNO！罰抽 2 張`; this.setEv('caught', seat); }
     this.advance();
+  }
+
+  // 有電腦在場時：超過 2 秒仍沒喊，電腦會（稍有反應時間後）抓人；全是真人時只有真人能抓
+  scheduleBotCatch(seat) {
+    const g = this.game, bots = this.seats.flatMap((s, i) => (s && s.bot && i !== seat ? [i] : []));
+    if (!bots.length) return;
+    const react = this.botReact ?? 300 + Math.random() * 900;
+    this.later(this.unoGrace + react, () => {
+      if (this.game !== g || g.unoPending !== seat || g.gameOver) return;
+      const c = bots[Math.floor(Math.random() * bots.length)];
+      g.unoPending = null; g.drawFromPile(seat, 2);
+      g.message = `${g.nameOf(c)} 抓到 ${g.nameOf(seat)} 忘喊 UNO！罰抽 2 張`;
+      this.setEv('caught', c);
+      this.advance();
+    });
   }
 
   emote(clientId, id) {
@@ -2744,8 +2803,9 @@ class Room {
     const g = this.game;
     if (g.lastAction !== this.lastSeen) { this.lastSeen = g.lastAction; this.seq++; }   // 有新動作 → 客戶端播動畫
     const turnMs = this.turn ? Math.max(0, this.turn.deadline - Date.now()) : null;
+    const unoLeft = g.unoPending != null ? Math.max(0, g.unoUntil() - Date.now()) : null;    // 剩 1 張者的緩衝剩餘毫秒
     this.seats.forEach((s, seat) => s?.clientId && this.send(s.clientId,
-      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs }));
+      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs, unoLeft }));
   }
   err(clientId, msg) { this.send(clientId, { t: 'error', msg }); }
   later(ms, fn) { const h = setTimeout(() => { this.timers.delete(h); fn(); }, ms); this.timers.add(h); return h; }
@@ -2906,6 +2966,27 @@ class P2PClient {
   }
 }
 
+// ===== js/utils/clipboard.js =====
+// 複製文字：先用 Clipboard API，不行再用舊式 execCommand（iOS 需要可選取的唯讀輸入框）
+// 回傳 true / false，呼叫端才能誠實告訴使用者「有沒有複製成功」
+async function copyText(text) {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* 被擋（沒有使用者操作、非安全連線…）→ 改用舊式 */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;-webkit-user-select:text;user-select:text;';
+    document.body.append(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return !!ok;
+  } catch { return false; }
+}
+
 // ===== js/utils/dialog.js =====
 // 文字輸入對話框（HTML 覆蓋層）。不用 window.prompt：iOS 的預覽視窗、App 內建瀏覽器常常不支援，會直接回傳 null
 function askText({ title, placeholder = '', initial = '', maxLength = 12, uppercase = false, okText = '確定' }) {
@@ -2931,6 +3012,25 @@ function askText({ title, placeholder = '', initial = '', maxLength = 12, upperc
     row.append(cancel, ok); box.append(head, input, row); wrap.append(box); document.body.append(wrap);
     input.focus(); input.select();
   });
+}
+
+// 自動複製失敗時的後備：顯示可選取的大字代碼，加上一顆「真正的」複製按鈕（點擊事件保證有使用者操作）
+function showCodeSheet(code) {
+  if (window.__showCode) return window.__showCode(code);
+  const el = (tag, css, text) => { const e = document.createElement(tag); e.style.cssText = css; if (text) e.textContent = text; return e; };
+  const wrap = el('div', 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7);padding:12px;box-sizing:border-box;touch-action:auto;-webkit-user-select:text;user-select:text;');
+  const box = el('div', 'width:min(440px,92vw);background:#2b2018;border:2px solid #d4af37;border-radius:14px;padding:18px;color:#f3ead8;box-sizing:border-box;font-family:inherit;text-align:center;');
+  const input = el('input', 'width:100%;box-sizing:border-box;padding:10px;font-size:46px;letter-spacing:.3em;text-indent:.3em;border-radius:10px;border:2px solid #b08d2a;background:#f3ead8;color:#9e2520;text-align:center;font-weight:bold;outline:none;-webkit-user-select:text;user-select:text;font-family:inherit;');
+  input.value = code; input.readOnly = true;
+  const hint = el('div', 'font-size:15px;color:#b9ab94;margin:10px 0 14px;', '按下「複製」，或長按上面的代碼選取複製');
+  const row = el('div', 'display:flex;gap:10px;');
+  const btn = (label, bg) => { const b = el('button', `flex:1;padding:13px;font-size:18px;border-radius:8px;border:1px solid #d4af37;background:${bg};color:#f3ead8;font-family:inherit;`, label); b.type = 'button'; return b; };
+  const copy = btn('複製', '#b3261e'), close = btn('關閉', '#14100c');
+  copy.onclick = async () => { const ok = await copyText(code); copy.textContent = ok ? '已複製 ✓' : '請長按代碼複製'; };
+  close.onclick = () => wrap.remove();
+  wrap.onclick = (e) => { if (e.target === wrap) wrap.remove(); };
+  row.append(copy, close); box.append(input, hint, row); wrap.append(box); document.body.append(wrap);
+  input.focus(); input.select();
 }
 
 // ===== js/app/online.js =====
@@ -3026,15 +3126,16 @@ class OnlineMixin {
   }
 
   showLobby() {
-    this.modal = 'lobby'; this.lockInput(200);
+    if (this.modal !== 'lobby') this.lockInput(200);                // 已在大廳時（人數更新）不要再鎖輸入
+    this.modal = 'lobby';
     const lobby = this.lobby || [];
     const me = lobby.find((p) => p && p.seat === this.mySeat);
     const host = !!(me && me.host), by = 668;
     const st = this.settings || { turnLimit: 30000, fillBots: true };
     const humans = lobby.filter(Boolean).length;
     this.ovBtns = [
-      { cx: W / 2 - 100, cy: 230, w: 180, h: 64, text: '複製代碼', style: 'ghost', px: 22, cmd: () => { sfx.play('click'); this.copyRoomCode(); } },
-      { cx: W / 2 + 100, cy: 230, w: 180, h: 64, text: '分享邀請', style: 'ghost', px: 22, cmd: () => { sfx.play('click'); this.shareRoom(); } },
+      { cx: W / 2 - 100, cy: 230, w: 180, h: 64, text: '複製代碼', style: 'ghost', px: 22, gesture: true, cmd: () => { sfx.play('click'); this.copyRoomCode(); } },
+      { cx: W / 2 + 100, cy: 230, w: 180, h: 64, text: '分享邀請', style: 'ghost', px: 22, gesture: true, cmd: () => { sfx.play('click'); this.shareRoom(); } },
     ];
     if (host) {
       const order = [30000, 60000, 0, 15000];
@@ -3048,27 +3149,28 @@ class OnlineMixin {
         const g = seatGeo(i);
         this.ovBtns.push({ cx: g.x2 - 44, cy: g.y1 + 26, w: 70, h: 38, style: 'invisible', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'kick', seat: i }); } });
       });
-      this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
+      this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, hint: '至少需要 2 位玩家，或開啟「電腦補位」', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
     }
     this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
   }
 
+  // 複製：誠實回報結果；自動複製失敗時改開「可選取代碼」的視窗
   async copyRoomCode() {
-    const code = this.roomCode;
-    let ok = false;
-    try { await navigator.clipboard.writeText(code); ok = true; } catch {
-      try {                                               // 舊式備援：預覽視窗等環境沒有 clipboard API
-        const ta = document.createElement('textarea'); ta.value = code; document.body.append(ta); ta.select();
-        ok = document.execCommand('copy'); ta.remove();
-      } catch { /* 忽略 */ }
-    }
-    this.toast = { text: ok ? `已複製代碼 ${code}` : `請手動記下代碼 ${code}`, t0: performance.now() };
+    const code = this.roomCode, ok = await copyText(code);
+    if (ok) this.toast = { text: `已複製代碼 ${code}`, t0: performance.now() };
+    else { this.toast = { text: '無法自動複製，請在視窗中複製', t0: performance.now() }; showCodeSheet(code); }
   }
 
+  // 分享：只分享「代碼」文字（不帶網址欄位，否則 LINE 等 App 會只取網址、丟掉代碼）
   async shareRoom() {
-    const text = `來玩 UNO 和風版！房間代碼：${this.roomCode}`;
-    try { if (navigator.share) { await navigator.share({ title: 'UNO 和風版', text, url: location.href }); return; } } catch { return; }
-    this.copyRoomCode();
+    const code = this.roomCode, text = `UNO 和風版 房間代碼：${code}\n（遊戲 → 多人連線 → 加入房間，輸入代碼）`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try { await navigator.share({ title: 'UNO 和風版', text }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }          // 使用者取消就算了；其他錯誤改用複製
+    }
+    const ok = await copyText(text);
+    if (ok) this.toast = { text: `已複製邀請文字（代碼 ${code}）`, t0: performance.now() };
+    else { this.toast = { text: '無法自動複製，請在視窗中複製', t0: performance.now() }; showCodeSheet(code); }
   }
 
   showNetInfo(text) {
@@ -3258,7 +3360,7 @@ class TutorialMixin {
     rrect(ctx, cx + 20, y + 28, cx + 240, y + 108, 14, T.SHU, T.GOLD, 3);
     text2(ctx, cx + 130, y + 68, 'UNO!', 42, T.PAPER, null, 'center', TITLE_FONT);
     text2(ctx, cx + 130, y + h + 28, '右下角的按鈕', 18, T.PAPER, null, 'center', UI_FONT, 'normal');
-    ['出牌後只剩 1 張時，要立刻按「UNO!」。', '忘了喊、被對手搶先按到，要罰抽 2 張！', '你也能抓人：看到對手只剩 1 張卻沒喊，趕快按 UNO!'].forEach((l, i) =>
+    ['出牌後只剩 1 張時，要在 2 秒內按「UNO!」。', '超過 2 秒沒喊，對手就能按 UNO! 抓你，要罰抽 2 張！', '你也能抓人：對手剩 1 張、超過 2 秒還沒喊，趕快按 UNO!'].forEach((l, i) =>
       text2(ctx, cx, top + 340 + i * 38, l, 19, i === 1 ? '#f4acb7' : T.PAPER, null, 'center', UI_FONT, 'normal'));
   }
 
@@ -3286,7 +3388,7 @@ class TutorialMixin {
   coachInfo() {
     const g = this.game, hand = g.hands[0];
     if (g.gameOver) return { title: '教學完成', text: '你已經學會基本規則了，去挑戰電腦吧！' };
-    if (g.unoPending === 0) return { title: '別忘了喊 UNO！', text: '你只剩 1 張牌了！快按右下角的「UNO!」，否則被抓到要罰抽 2 張。' };
+    if (g.unoPending === 0) return { title: '別忘了喊 UNO！', text: '你只剩 1 張牌了！2 秒內快按右下角的「UNO!」，否則對手可以抓你，要罰抽 2 張。' };
     const myTurn = g.currentPlayer === 0;
     if (myTurn) {
       const playable = hand.some((c) => g.canPlay(c));
@@ -3360,9 +3462,14 @@ class UNOApp {
     requestAnimationFrame(() => this.loop());
   }
 
-  lockInput(ms = 240) { this.inputLockUntil = performance.now() + ms; }
+  lockInput(ms = 240) { if (this._relayout) return; this.inputLockUntil = performance.now() + ms; }   // 重排版面（縮放、回到 App）時不鎖輸入
 
   recalcLayout() {
+    this._relayout = true;
+    try { this.relayout(); } finally { this._relayout = false; }
+  }
+
+  relayout() {
     if (this.screen === "menu") this.buildMenuButtons();
     else if (this.screen === "mode") this.buildModeButtons();
     else if (this.screen === "game") this.setupGameButtons();
@@ -3437,6 +3544,8 @@ if (window.visualViewport) window.visualViewport.addEventListener("resize", hand
 handleResize();
 
 app = new UNOApp();
+// 從別的 App 切回來：重新排版、解除可能殘留的輸入鎖
+if (document.addEventListener) document.addEventListener('visibilitychange', () => { if (!document.hidden) { handleResize(); if (app) app.inputLockUntil = 0; } });
 window.__uno = app; // 除錯與測試用
 
 // 安裝為手機 App（PWA）所需：離線快取
@@ -3455,6 +3564,10 @@ if (window.PointerEvent) {
   }, { passive: false });
   canvas.addEventListener("mousedown", (e) => { e.preventDefault(); app.handlePointer(e.clientX, e.clientY); });
 }
+
+// 複製 / 分享要在「放開」或「點擊」事件裡執行才算有效的使用者操作（任一事件先到就執行，只會執行一次）
+for (const ev of ['pointerup', 'touchend', 'mouseup', 'click']) canvas.addEventListener(ev, () => { if (app) app.flushGesture(); });
+canvas.addEventListener('pointercancel', () => { if (app) app.gestureCmd = null; });
 })();
 </script>
 </body>

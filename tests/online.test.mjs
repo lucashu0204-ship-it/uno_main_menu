@@ -38,6 +38,11 @@ Object.assign(globalThis, {
   innerWidth: 1360, innerHeight: 720, devicePixelRatio: 1, PointerEvent: function () {}, addEventListener() {},
   requestAnimationFrame: (f) => { frame = f; }, location: { protocol: 'https:', host: 'test' }, Peer: FakePeer, __UNO_ROOM_OPTS: { botDelay: 5 }, __askText: async () => '測試員',
 });
+// 假的剪貼簿 / 分享 / 後備視窗，用來檢查複製與分享的行為
+const calls = { copied: null, shared: null, shareCount: 0, sheet: null };
+Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { vibrate() {},
+  clipboard: { writeText: async (t) => { calls.copied = t; } }, share: async (d) => { calls.shared = d; calls.shareCount++; } } });
+globalThis.__showCode = (c) => { calls.sheet = c; };
 const { P2PClient } = await import('../js/net/p2p.js');
 const { NetGame } = await import('../js/net/NetGame.js');
 await import('../js/main.js');
@@ -75,6 +80,23 @@ await guest.connect(); guest.send({ t: 'join', code: app.roomCode, name: '朋友
 check(await until(() => app.lobby && app.lobby.filter(Boolean).length === 2), '大廳應顯示 2 位玩家');
 check(gmsgs.some((m) => m.t === 'joined' && m.seat === 1), '朋友應取得 1 號座位');
 
+// 複製代碼：按下當下不執行，放開才執行（iOS 等瀏覽器只承認放開才算有效的使用者操作）
+await click(580, 230);
+check(calls.copied === null, '按下當下不應執行複製（要等放開）');
+handlers.pointerup({}); await sleep(30);
+check(calls.copied === app.roomCode, '放開後應複製房間代碼：' + calls.copied);
+check(app.toast && /已複製代碼/.test(app.toast.text), '成功時應顯示「已複製代碼」');
+// 分享：內容要含代碼，而且不能帶 url 欄位（否則 LINE 等 App 會只分享網址）
+await click(780, 230); handlers.pointerup({}); await sleep(30);
+check(calls.shared && calls.shared.text.includes(app.roomCode), '分享內容應含房間代碼：' + JSON.stringify(calls.shared));
+check(calls.shared && calls.shared.url === undefined, '分享時不應帶 url 欄位');
+handlers.click({}); handlers.pointerup({}); await sleep(30);
+check(calls.shareCount === 1, '同一次按下只應分享一次');
+// 複製被擋時：不能假裝成功，要開後備視窗
+navigator.clipboard.writeText = async () => { throw new Error('blocked'); };
+await click(580, 230); handlers.pointerup({}); await sleep(30);
+check(calls.sheet === app.roomCode && /無法自動複製/.test(app.toast.text), '複製失敗應誠實提示並開後備視窗：' + (app.toast && app.toast.text));
+navigator.clipboard.writeText = async (t) => { calls.copied = t; };
 // 房主設定與踢人（透過大廳按鈕）
 await click(545, 536);                                    // 回合時限：30 → 60 秒
 check(await until(() => app.settings && app.settings.turnLimit === 60000), '房主按「回合時限」應切到 60 秒');
@@ -93,9 +115,13 @@ await click(895, 302);                                    // 踢出座位 3（�
 check(await until(() => kickedMsgs.some((m) => m.t === 'kicked')), '被踢的人應收到 kicked');
 check(await until(() => app.lobby && app.lobby.filter(Boolean).length === 2), '踢出後大廳剩 2 人');
 guest2.close();
+// 回歸測試：從別的 App 切回來時會連續觸發重排版面，不能因此鎖住輸入、害「開始遊戲」按了沒反應
+app.inputLockUntil = 0; app.recalcLayout(); app.recalcLayout(); app.recalcLayout();
+check(performance.now() >= app.inputLockUntil, '重排版面不應鎖住輸入');
 const kinds = new Set(); const origAnim = app.triggerActionAnim.bind(app);       // 監看動畫是否被觸發
 app.triggerActionAnim = (act, ...r) => { if (act) kinds.add(act.kind); return origAnim(act, ...r); };
-await click(530, 668);                                    // 房主開始遊戲
+app.recalcLayout();
+handlers.pointerdown({ preventDefault() {}, isPrimary: true, clientX: 530, clientY: 668 });   // 緊接在重排之後立刻按「開始遊戲」
 check(await until(() => app.screen === 'game' && app.game), '房主應進入牌桌');
 check(await until(() => gmsgs.some((m) => m.t === 'state')), '朋友應收到狀態');
 check(app.game.hands.every((h) => h.length === 7), '四家各 7 張');

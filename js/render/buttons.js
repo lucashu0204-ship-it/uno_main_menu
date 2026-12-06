@@ -59,6 +59,10 @@ export function drawBtn(ctx, b, press = 0) {
     ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = 2; ctx.beginPath();
     ctx.moveTo(x1 + r, top + sink + 3.5); ctx.lineTo(x2 - r, top + sink + 3.5); ctx.stroke();
   }
+  if (b.pulse) {                                                                                   // 提示「現在該按」
+    const k = 0.5 + 0.5 * Math.sin(performance.now() / 140);
+    rrect(ctx, x1 - 7, top - 7 + sink, x2 + 7, bot + 7 + sink, r + 6, null, `rgba(244,211,94,${0.35 + 0.55 * k})`, 5);
+  }
   const cy = b.cy + sink;
   if (!b.text) return;
   if (b.icon) {

@@ -108,7 +108,7 @@ export class TutorialMixin {
     rrect(ctx, cx + 20, y + 28, cx + 240, y + 108, 14, T.SHU, T.GOLD, 3);
     text2(ctx, cx + 130, y + 68, 'UNO!', 42, T.PAPER, null, 'center', TITLE_FONT);
     text2(ctx, cx + 130, y + h + 28, '右下角的按鈕', 18, T.PAPER, null, 'center', UI_FONT, 'normal');
-    ['出牌後只剩 1 張時，要立刻按「UNO!」。', '忘了喊、被對手搶先按到，要罰抽 2 張！', '你也能抓人：看到對手只剩 1 張卻沒喊，趕快按 UNO!'].forEach((l, i) =>
+    ['出牌後只剩 1 張時，要在 2 秒內按「UNO!」。', '超過 2 秒沒喊，對手就能按 UNO! 抓你，要罰抽 2 張！', '你也能抓人：對手剩 1 張、超過 2 秒還沒喊，趕快按 UNO!'].forEach((l, i) =>
       text2(ctx, cx, top + 340 + i * 38, l, 19, i === 1 ? '#f4acb7' : T.PAPER, null, 'center', UI_FONT, 'normal'));
   }
 
@@ -136,7 +136,7 @@ export class TutorialMixin {
   coachInfo() {
     const g = this.game, hand = g.hands[0];
     if (g.gameOver) return { title: '教學完成', text: '你已經學會基本規則了，去挑戰電腦吧！' };
-    if (g.unoPending === 0) return { title: '別忘了喊 UNO！', text: '你只剩 1 張牌了！快按右下角的「UNO!」，否則被抓到要罰抽 2 張。' };
+    if (g.unoPending === 0) return { title: '別忘了喊 UNO！', text: '你只剩 1 張牌了！2 秒內快按右下角的「UNO!」，否則對手可以抓你，要罰抽 2 張。' };
     const myTurn = g.currentPlayer === 0;
     if (myTurn) {
       const playable = hand.some((c) => g.canPlay(c));

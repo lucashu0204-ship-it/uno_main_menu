@@ -7,7 +7,8 @@ import { NetClient } from '../net/client.js';
 import { NetGame } from '../net/NetGame.js';
 import { seatGeo } from '../render/lobbyUI.js';
 import { P2PClient } from '../net/p2p.js';
-import { askText } from '../utils/dialog.js';
+import { copyText } from '../utils/clipboard.js';
+import { askText, showCodeSheet } from '../utils/dialog.js';
 
 export class OnlineMixin {
   leaveOnline() {
@@ -99,15 +100,16 @@ export class OnlineMixin {
   }
 
   showLobby() {
-    this.modal = 'lobby'; this.lockInput(200);
+    if (this.modal !== 'lobby') this.lockInput(200);                // 已在大廳時（人數更新）不要再鎖輸入
+    this.modal = 'lobby';
     const lobby = this.lobby || [];
     const me = lobby.find((p) => p && p.seat === this.mySeat);
     const host = !!(me && me.host), by = 668;
     const st = this.settings || { turnLimit: 30000, fillBots: true };
     const humans = lobby.filter(Boolean).length;
     this.ovBtns = [
-      { cx: W / 2 - 100, cy: 230, w: 180, h: 64, text: '複製代碼', style: 'ghost', px: 22, cmd: () => { sfx.play('click'); this.copyRoomCode(); } },
-      { cx: W / 2 + 100, cy: 230, w: 180, h: 64, text: '分享邀請', style: 'ghost', px: 22, cmd: () => { sfx.play('click'); this.shareRoom(); } },
+      { cx: W / 2 - 100, cy: 230, w: 180, h: 64, text: '複製代碼', style: 'ghost', px: 22, gesture: true, cmd: () => { sfx.play('click'); this.copyRoomCode(); } },
+      { cx: W / 2 + 100, cy: 230, w: 180, h: 64, text: '分享邀請', style: 'ghost', px: 22, gesture: true, cmd: () => { sfx.play('click'); this.shareRoom(); } },
     ];
     if (host) {
       const order = [30000, 60000, 0, 15000];
@@ -121,27 +123,28 @@ export class OnlineMixin {
         const g = seatGeo(i);
         this.ovBtns.push({ cx: g.x2 - 44, cy: g.y1 + 26, w: 70, h: 38, style: 'invisible', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'kick', seat: i }); } });
       });
-      this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
+      this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, hint: '至少需要 2 位玩家，或開啟「電腦補位」', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
     }
     this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
   }
 
+  // 複製：誠實回報結果；自動複製失敗時改開「可選取代碼」的視窗
   async copyRoomCode() {
-    const code = this.roomCode;
-    let ok = false;
-    try { await navigator.clipboard.writeText(code); ok = true; } catch {
-      try {                                               // 舊式備援：預覽視窗等環境沒有 clipboard API
-        const ta = document.createElement('textarea'); ta.value = code; document.body.append(ta); ta.select();
-        ok = document.execCommand('copy'); ta.remove();
-      } catch { /* 忽略 */ }
-    }
-    this.toast = { text: ok ? `已複製代碼 ${code}` : `請手動記下代碼 ${code}`, t0: performance.now() };
+    const code = this.roomCode, ok = await copyText(code);
+    if (ok) this.toast = { text: `已複製代碼 ${code}`, t0: performance.now() };
+    else { this.toast = { text: '無法自動複製，請在視窗中複製', t0: performance.now() }; showCodeSheet(code); }
   }
 
+  // 分享：只分享「代碼」文字（不帶網址欄位，否則 LINE 等 App 會只取網址、丟掉代碼）
   async shareRoom() {
-    const text = `來玩 UNO 和風版！房間代碼：${this.roomCode}`;
-    try { if (navigator.share) { await navigator.share({ title: 'UNO 和風版', text, url: location.href }); return; } } catch { return; }
-    this.copyRoomCode();
+    const code = this.roomCode, text = `UNO 和風版 房間代碼：${code}\n（遊戲 → 多人連線 → 加入房間，輸入代碼）`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try { await navigator.share({ title: 'UNO 和風版', text }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }          // 使用者取消就算了；其他錯誤改用複製
+    }
+    const ok = await copyText(text);
+    if (ok) this.toast = { text: `已複製邀請文字（代碼 ${code}）`, t0: performance.now() };
+    else { this.toast = { text: '無法自動複製，請在視窗中複製', t0: performance.now() }; showCodeSheet(code); }
   }
 
   showNetInfo(text) {

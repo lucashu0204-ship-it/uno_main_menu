@@ -47,9 +47,14 @@ export class UNOApp {
     requestAnimationFrame(() => this.loop());
   }
 
-  lockInput(ms = 240) { this.inputLockUntil = performance.now() + ms; }
+  lockInput(ms = 240) { if (this._relayout) return; this.inputLockUntil = performance.now() + ms; }   // 重排版面（縮放、回到 App）時不鎖輸入
 
   recalcLayout() {
+    this._relayout = true;
+    try { this.relayout(); } finally { this._relayout = false; }
+  }
+
+  relayout() {
     if (this.screen === "menu") this.buildMenuButtons();
     else if (this.screen === "mode") this.buildModeButtons();
     else if (this.screen === "game") this.setupGameButtons();

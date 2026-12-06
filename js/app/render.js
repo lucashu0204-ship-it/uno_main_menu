@@ -190,12 +190,14 @@ export class RenderMixin {
     rrect(ctx, W / 2 - 330, 476, W / 2 + 330, 522, 10, T.WOOD, T.GOLD_DARK, 1.8);
     text2(ctx, W / 2, 499, g.message, 21, T.PAPER, null, "center", UI_FONT, "normal");
 
+    // UNO 兩秒規則：剛剩 1 張的人有 2 秒可以先喊（期間不能被抓）；超過 2 秒才能被抓
+    const unoNow = Date.now(), unoLeft = g.unoPending != null ? Math.max(0, g.unoUntil() - unoNow) : 0, unoSec = (unoLeft / 1000).toFixed(1);
     if ([1, 2, 3].includes(g.unoPending) && !g.gameOver) {
-      rrect(ctx, W / 2 - 200, 442, W / 2 + 200, 472, 7, "#3b2610", T.GOLD, 2);
-      text2(ctx, W / 2, 457, `${g.nameOf(g.unoPending)} 忘喊 UNO！快點 UNO! 抓`, 16, T.GOLD, null);
+      rrect(ctx, W / 2 - 230, 441, W / 2 + 230, 473, 8, "#3b2610", T.GOLD, 2);
+      text2(ctx, W / 2, 457, unoLeft > 0 ? `${g.nameOf(g.unoPending)} 剩 1 張！${unoSec} 秒後可以抓` : `${g.nameOf(g.unoPending)} 忘喊 UNO！快按 UNO! 抓`, 20, T.GOLD, null, "center", UI_FONT, "normal");
     } else if (g.unoPending === 0 && !g.gameOver) {
-      rrect(ctx, W / 2 - 170, 442, W / 2 + 170, 472, 7, "#3d1514", T.SHU, 2);
-      text2(ctx, W / 2, 457, "快點擊右下角 UNO! 喊聲", 16, "#ffccd5", null);
+      rrect(ctx, W / 2 - 230, 441, W / 2 + 230, 473, 8, "#3d1514", T.SHU, 2);
+      text2(ctx, W / 2, 457, unoLeft > 0 ? `快按 UNO！還有 ${unoSec} 秒` : "快按 UNO！否則會被抓", 20, "#ffccd5", null, "center", UI_FONT, "normal");
     }
 
     const hideN = (this.ovHide && this.ovHide[0] === 0) ? this.ovHide[1] : 0;
@@ -213,7 +215,14 @@ export class RenderMixin {
       if (b.id === "full" || b.id === "settings" || b.id === "menu") b.disabled = false;
       if (b.id === "sort") b.disabled = g.gameOver || g.hands[0].length <= 1;
       if (b.id === "draw") { b.text = pend ? `抽 ${pend} 張` : "抽牌"; b.disabled = !this.canAct(); }
-      if (b.id === "uno") b.disabled = g.gameOver;
+      if (b.id === "uno") {
+        const p = g.unoPending, other = p != null && p !== 0, waiting = other && unoLeft > 0;
+        b.disabled = g.gameOver || waiting;                                           // 對方還在 2 秒緩衝期：不能抓
+        b.hint = waiting ? `還不能抓！${g.nameOf(p)} 有 2 秒可以先喊` : null;
+        b.pulse = !g.gameOver && ((p === 0) || (other && !waiting));                  // 該按的時候閃爍
+        b.color = other && !waiting ? "#c47a12" : T.SHU;
+        b.text = waiting ? `等 ${unoSec}s` : other ? "抓 UNO!" : "UNO!";
+      }
       this.drawButton(b);
     });
     this.renderEmotes(now);
@@ -332,11 +341,12 @@ export class RenderMixin {
         "◆ 房間設定：回合秒數、電腦補位、踢人（2～3 人也能開戰）",
         "◆ 色盲輔助：牌上加註形狀符號（設定中開啟）",
         "◆ 新手教學：規則說明＋教學局，隨時可離開",
+        "◆ UNO 兩秒規則：2 秒內可先喊，超過 2 秒才能被抓",
         "◆ 全新手機版按鍵：更大、更好按，按下有回饋",
         "◆ 全新配樂：古箏、長笛與殘響，四段組曲循環"
       ];
       logs.forEach((line, i) => {
-        text2(ctx, x1 + 46, y1 + 124 + i * 43, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
+        text2(ctx, x1 + 46, y1 + 118 + i * 37, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
       });
       text2(ctx, W / 2, y1 + 352, "iPhone：分享 → 加入主畫面　Android：安裝應用程式", 16, T.MUTED, null, "center", UI_FONT, "normal");
     } else if (this.modal === "notice") {

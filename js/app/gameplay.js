@@ -1,4 +1,5 @@
 // 回合流程：玩家操作、AI 回合、UNO 喊聲
+import { UNO_GRACE_MS } from '../game/UNOGame.js';
 import { sfx } from '../audio/sfx.js';
 import { CH, CW, EMOTES, NAILONG_OBJ, TRAIN_OBJ } from '../config/constants.js';
 import { W } from '../config/layout.js';
@@ -43,20 +44,22 @@ export class GameplayMixin {
     const prevColor = g.currentColor;
     this.busy = true;
     if (!g.playCard(0, idx, color)) { this.busy = false; return; }
+    clearTimeout(this.unoTimer);
     if (g.hands[0].length === 1) {
-      g.unoPending = 0;
-      clearTimeout(this.unoTimer);
-      const unoGrace = g.difficulty === "easy" ? 4000 : 2500;
+      g.unoPending = 0; g.unoSince = Date.now();
+      // 兩秒規則：2 秒內你可以先喊；超過 2 秒，對手才會（稍有反應時間後）抓你
+      const lenient = g.difficulty === "easy" || g.difficulty === "tutorial";
+      const react = lenient ? 1500 + Math.random() * 1500 : (g.difficulty === "hard" ? 150 + Math.random() * 450 : 300 + Math.random() * 900);
       this.unoTimer = setTimeout(() => {
         if (this.game === g && !g.gameOver && g.unoPending === 0) {
           g.unoPending = null;
-          const pColor = g.currentColor;
+          const catcher = 1 + Math.floor(Math.random() * 3), pColor = g.currentColor;
           g.drawFromPile(0, 2);
-          g.message = "你忘了喊 UNO！罰抽 2 張";
+          g.message = `${g.nameOf(catcher)} 抓到你忘喊 UNO！罰抽 2 張`;
           sfx.play("error");
           this.triggerActionAnim(g.lastAction, pColor, () => {});
         }
-      }, unoGrace);
+      }, UNO_GRACE_MS + react);
     }
     this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn(), start);
   }
@@ -68,6 +71,7 @@ export class GameplayMixin {
     const g = this.game;
     this.selectedIdx = null;
     this.busy = true;
+    if (g.unoPending === 0) { g.unoPending = null; clearTimeout(this.unoTimer); }   // 抽牌了就不用喊 UNO
     const prevColor = g.currentColor;
     g.playerDraw();
     this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn());
@@ -97,10 +101,15 @@ export class GameplayMixin {
       this.addPopup("UNO!", T.GOLD, 92);
     } else if ([1, 2, 3].includes(g.unoPending)) {
       const p = g.unoPending;
+      if (Date.now() < g.unoUntil()) {                       // 兩秒規則：對方還在緩衝期，不能抓
+        g.message = `還不能抓！${g.nameOf(p)} 有 2 秒可以先喊`;
+        sfx.play("error"); this.addPopup("還不能抓", "#f4acb7", 56);
+        return;
+      }
       g.unoPending = null;
       const prevColor = g.currentColor;
       g.drawFromPile(p, 2);
-      g.message = `抓到對手 ${p} 忘喊 UNO！罰抽 2 張`;
+      g.message = `抓到 ${g.nameOf(p)} 忘喊 UNO！罰抽 2 張`;
       sfx.play("uno");
       this.addPopup("抓到了！", T.GOLD, 70);
       this.triggerActionAnim(g.lastAction, prevColor, () => {});

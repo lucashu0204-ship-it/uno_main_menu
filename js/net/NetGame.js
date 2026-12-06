@@ -32,8 +32,11 @@ export class NetGame extends UNOGame {
     this.currentPlayer = slotOf(s.currentPlayer);
     this.pendingDraw = s.pendingDraw; this.mustDraw = s.pendingDraw > 0;
     this.message = s.message; this.unoPending = slotOf(s.unoPending);
+    this._unoUntil = s.unoLeft != null ? Date.now() + s.unoLeft : 0;
     this.gameOver = s.gameOver; this.winner = slotOf(s.winner);
   }
+
+  unoUntil() { return this._unoUntil || 0; }
 
   // 保持本機手牌的顯示順序（理牌後不被伺服器順序打亂）；新抽到的牌放最後面，抽牌動畫才會隱藏對的牌
   keepOrder(cards, prevKeys) {

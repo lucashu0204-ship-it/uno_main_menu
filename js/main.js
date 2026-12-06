@@ -10,6 +10,8 @@ if (window.visualViewport) window.visualViewport.addEventListener("resize", hand
 handleResize();
 
 app = new UNOApp();
+// 從別的 App 切回來：重新排版、解除可能殘留的輸入鎖
+if (document.addEventListener) document.addEventListener('visibilitychange', () => { if (!document.hidden) { handleResize(); if (app) app.inputLockUntil = 0; } });
 window.__uno = app; // 除錯與測試用
 
 // 安裝為手機 App（PWA）所需：離線快取
@@ -28,3 +30,7 @@ if (window.PointerEvent) {
   }, { passive: false });
   canvas.addEventListener("mousedown", (e) => { e.preventDefault(); app.handlePointer(e.clientX, e.clientY); });
 }
+
+// 複製 / 分享要在「放開」或「點擊」事件裡執行才算有效的使用者操作（任一事件先到就執行，只會執行一次）
+for (const ev of ['pointerup', 'touchend', 'mouseup', 'click']) canvas.addEventListener(ev, () => { if (app) app.flushGesture(); });
+canvas.addEventListener('pointercancel', () => { if (app) app.gestureCmd = null; });
