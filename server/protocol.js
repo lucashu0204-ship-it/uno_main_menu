@@ -37,6 +37,14 @@ export function createHub(roomOpts = {}, { codeFn = null } = {}) {   // codeFn�
             if (r.seatOf(id) < 0) me.room = null;
             break;
           }
+          case 'rejoin': {                       // 斷線重連：用 join 時拿到的 token 取回原座位
+            if (room) return;
+            const r = rooms.get(String(m.code || '').toUpperCase());
+            if (!r) return send(id, { t: 'error', code: 'rejoin', msg: '無法重連：房間已關閉' });
+            me.room = r; r.rejoin(id, String(m.token || ''));
+            if (r.seatOf(id) < 0) me.room = null;
+            break;
+          }
           case 'start': room?.start(id); break;
           case 'play': if (Number.isInteger(m.idx)) room?.play(id, m.idx, m.color); break;
           case 'draw': room?.draw(id); break;
@@ -48,7 +56,7 @@ export function createHub(roomOpts = {}, { codeFn = null } = {}) {   // codeFn�
           case 'leave': room?.leave(id); me.room = null; break;
         }
       },
-      close() { me.room?.leave(id); clients.delete(id); },
+      close() { me.room?.disconnect(id); clients.delete(id); },
     };
   }
   return { connect, rooms, clients };

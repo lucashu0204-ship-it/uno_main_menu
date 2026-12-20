@@ -118,7 +118,7 @@ export function drawLobby(ctx, app, now) {
   text2(ctx, W / 2, 188, toast || '把代碼傳給朋友，請他們選「加入房間」輸入', 16, toast ? T.GOLD : T.MUTED, null, 'center', UI_FONT, 'normal');
 
   // 四個座位
-  const st = app.settings || { turnLimit: 30000, fillBots: true };
+  const st = app.settings || { turnLimit: 30000, fillBots: true, games: 1 };
   const meP = lobby.find((p) => p && p.seat === app.mySeat), host = !!(meP && meP.host);
   let humans = 0;
   for (let i = 0; i < 4; i++) {
@@ -136,7 +136,8 @@ export function drawLobby(ctx, app, now) {
       drawAvatar(ctx, cx, y1 + 84, 46, p.name, i, me ? 0.5 + 0.5 * Math.sin(now / 500) : 0.15);
       if (host && !p.host) pill(ctx, x2 - 44, y1 + 26, 60, '踢出', '#7a1d18', T.PAPER);
       text2(ctx, cx, y1 + 146, String(p.name).slice(0, 8), 26, T.PAPER, null);
-      if (p.host && me) { pill(ctx, cx - 36, y1 + 184, 60, '房主', T.GOLD, '#3a2a08'); pill(ctx, cx + 36, y1 + 184, 60, '你', T.SHU, T.PAPER); }
+      if (p.away) pill(ctx, cx, y1 + 184, 128, '離線・保留座位', '#7a1d18', T.PAPER);
+      else if (p.host && me) { pill(ctx, cx - 36, y1 + 184, 60, '房主', T.GOLD, '#3a2a08'); pill(ctx, cx + 36, y1 + 184, 60, '你', T.SHU, T.PAPER); }
       else if (p.host) pill(ctx, cx, y1 + 184, 64, '房主', T.GOLD, '#3a2a08');
       else if (me) pill(ctx, cx, y1 + 194, 60, '你', T.SHU, T.PAPER);
       else pill(ctx, cx, y1 + 184, 74, '已加入', rgba(T.PAPER, 0.16), T.PAPER);
@@ -154,7 +155,7 @@ export function drawLobby(ctx, app, now) {
     }
     ctx.restore();
   }
-  if (!host) text2(ctx, W / 2, 536, `房主設定：回合 ${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}　·　電腦補位 ${st.fillBots ? '開' : '關'}`, 17, T.PAPER, null, 'center', UI_FONT, 'normal');
+  if (!host) text2(ctx, W / 2, 536, `房主設定：回合 ${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}　·　電腦補位 ${st.fillBots ? '開' : '關'}　·　連續對戰 ${st.games || 1} 場`, 17, T.PAPER, null, 'center', UI_FONT, 'normal');
   const hint = host ? (st.fillBots ? '沒坐滿的位置由電腦補上' : '不補電腦，至少 2 位玩家才能開始') : `等待房主開始遊戲${dots(now)}`;
   text2(ctx, W / 2, 598, `已加入 ${humans} / 4 位玩家　·　${hint}`, 16, T.GOLD, null, 'center', UI_FONT, 'normal');
   if (app.netNotice) text2(ctx, W / 2, 626, app.netNotice, 16, '#f4acb7', null, 'center', UI_FONT, 'normal');

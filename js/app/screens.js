@@ -7,6 +7,7 @@ import { COLOR_HEX, DRAGON_GOLD, H } from '../config/constants.js';
 import { W } from '../config/layout.js';
 import { T, THEMES, setTheme } from '../config/theme.js';
 import { UNOGame } from '../game/UNOGame.js';
+import { MATCH_TARGETS } from '../game/scoring.js';
 import { canFullscreen, toggleFullscreen } from '../utils/fullscreen.js';
 
 export class ScreensMixin {
@@ -22,7 +23,7 @@ export class ScreensMixin {
   showMainMenu() {
     this.leaveOnline();
     this.clearGameTimers();
-    this.screen = "menu"; this.modal = null; this.game = null;
+    this.screen = "menu"; this.modal = null; this.game = null; this.match = null;
     this.selectedIdx = null; this.busy = false;
     this.anims = []; this.popups = []; this.parts = []; this.ovBtns = [];
     this.buildMenuButtons();
@@ -34,7 +35,8 @@ export class ScreensMixin {
       { cx: W / 2 - 330, cy: 365, w: 300, h: 250, text: "單機遊戲", sub: "選擇三檔難度\n奶龍 / 普通 / 困難", style: "card", color: T.SHU, px: 34, disabled: false, cmd: () => { sfx.play("click"); this.showDifficultySelect(); } },
       { cx: W / 2, cy: 365, w: 300, h: 250, text: "多人連線", sub: "建立房間與好友對戰\n最多 4 人", style: "card", color: "#2b5b7e", px: 34, disabled: false, cmd: () => { sfx.play("click"); this.showOnlineMenu(); } },
       { cx: W / 2 + 330, cy: 365, w: 300, h: 250, text: "新手教學", sub: "規則說明＋教學局\n隨時可離開", style: "card", color: "#2b6e58", px: 34, disabled: false, cmd: () => { sfx.play("click"); this.showTutorialIntro(); } },
-      { cx: W / 2, cy: 580, w: 240, h: 56, text: "返回主選單", style: "ghost", px: 20, disabled: false, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+      { cx: W / 2 - 130, cy: 580, w: 220, h: 56, text: "戰績", style: "ghost", px: 20, disabled: false, cmd: () => { sfx.play("click"); this.statsArm = false; this.openStats(); } },
+      { cx: W / 2 + 130, cy: 580, w: 240, h: 56, text: "返回主選單", style: "ghost", px: 20, disabled: false, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
     ];
   }
 
@@ -47,20 +49,37 @@ export class ScreensMixin {
     this.lockInput(280);
   }
 
+  // 難度選擇：三種難度 + 「進階選項」（單機的額外設定都放在這裡，目前有累計賽目標分數）
   showDifficultySelect() {
     this.modal = "difficulty";
     this.lockInput(200);
-    const cardY = H / 2 - 40;
+    this.buildDifficultyBtns();
+  }
+
+  difficultyGeom() {
+    const mh = this.advOpen ? 580 : 470, y1 = H / 2 - mh / 2;
+    return { mh, y1 };
+  }
+
+  toggleAdvanced() { sfx.play("click"); this.advOpen = !this.advOpen; this.buildDifficultyBtns(); }
+
+  buildDifficultyBtns() {
+    const { y1 } = this.difficultyGeom();
+    const sel = this.matchTarget, open = !!this.advOpen;
+    const summary = !open && sel ? `（累計賽 ${sel} 分）` : "";
     this.ovBtns = [
-      { cx: W / 2 - 250, cy: cardY, w: 220, h: 240, text: "奶龍模式", sub: "超簡單爽局\n全員奶龍化", style: "card", color: DRAGON_GOLD, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("easy"); } },
-      { cx: W / 2, cy: cardY, w: 220, h: 240, text: "普通模式", sub: "經典四人對戰\n原汁原味", style: "card", color: T.SHU, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("normal"); } },
-      { cx: W / 2 + 250, cy: cardY, w: 220, h: 240, text: "困難模式", sub: "高智商算牌＋狙擊\nAI 記牌・10 秒倒數", style: "card", color: "#2b5b7e", px: 26, cmd: () => { sfx.play("click"); this.startNewGame("hard"); } },
-      { cx: W / 2, cy: H / 2 + 150, w: 180, h: 46, text: "返回", style: "ghost", px: 18, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
+      { cx: W / 2 - 250, cy: y1 + 184, w: 220, h: 200, text: "奶龍模式", sub: "超簡單爽局\n全員奶龍化", style: "card", color: DRAGON_GOLD, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("easy"); } },
+      { cx: W / 2, cy: y1 + 184, w: 220, h: 200, text: "普通模式", sub: "經典四人對戰\n原汁原味", style: "card", color: T.SHU, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("normal"); } },
+      { cx: W / 2 + 250, cy: y1 + 184, w: 220, h: 200, text: "困難模式", sub: "高智商算牌＋狙擊\nAI 記牌・10 秒倒數", style: "card", color: "#2b5b7e", px: 26, cmd: () => { sfx.play("click"); this.startNewGame("hard"); } },
+      { cx: W / 2, cy: y1 + 328, w: 340, h: 44, text: `進階選項${summary}　${open ? "▲" : "▼"}`, style: open ? "solid" : "ghost", color: "#2b6e58", px: 17, cmd: () => this.toggleAdvanced() },
+      ...(open ? MATCH_TARGETS.map((t, i) => ({ cx: W / 2 - 255 + i * 170, cy: y1 + 430, w: 150, h: 50, text: t ? `${t} 分` : "單局", style: sel === t ? "solid" : "ghost", color: "#2b6e58", px: 20, cmd: () => this.setMatchTarget(t) })) : []),
+      { cx: W / 2, cy: y1 + (open ? 508 : 403), w: 180, h: 46, text: "返回", style: "ghost", px: 18, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
     ];
   }
 
-  startNewGame(difficulty = "normal") {
+  startNewGame(difficulty = "normal", opts = {}) {
     this.clearGameTimers();
+    if (!opts.keepMatch) this.beginMatch(difficulty);
     this.game = difficulty === "tutorial" ? new TutorialGame() : new UNOGame(4, difficulty);
     this.game.start();
     this.tutPlays = 0;
@@ -172,6 +191,16 @@ export class ScreensMixin {
   }
 
   buildResultBtns() {
+    const sv = this.seriesResultView();
+    if (sv) {                                           // 多人連續對戰：場間只能離開（會自動開下一場），整場結束才能回房間
+      this.ovBtns = sv.over ? [
+        { cx: W / 2 - 135, cy: H / 2 + 233, w: 230, h: 60, text: "回到房間", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.onlineBackToLobby(); } },
+        { cx: W / 2 + 135, cy: H / 2 + 233, w: 230, h: 60, text: "回主畫面", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+      ] : [
+        { cx: W / 2, cy: H / 2 + 233, w: 260, h: 60, text: "離開房間", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+      ];
+      return;
+    }
     if (this.online) {
       this.ovBtns = [
         { cx: W / 2 - 135, cy: H / 2 + 178, w: 230, h: 60, text: "回到房間", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.onlineBackToLobby(); } },
@@ -181,6 +210,14 @@ export class ScreensMixin {
     }
     const diff = this.game ? this.game.difficulty : "normal";
     const tut = diff === "tutorial";
+    const mv = this.matchResultView();
+    if (mv) {
+      this.ovBtns = [
+        { cx: W / 2 - 135, cy: H / 2 + 233, w: 230, h: 60, text: mv.over ? "再來一場" : "下一局", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); if (mv.over) this.startNewGame(diff); else this.startNextRound(); } },
+        { cx: W / 2 + 135, cy: H / 2 + 233, w: 230, h: 60, text: "回主選單", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+      ];
+      return;
+    }
     this.ovBtns = [
       { cx: W / 2 - 135, cy: H / 2 + 152, w: 230, h: 60, text: tut ? "再練一局" : "再來一局", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.startNewGame(diff); } },
       { cx: W / 2 + 135, cy: H / 2 + 152, w: 230, h: 60, text: tut ? "完成教學" : "回主選單", style: "ghost", px: 22, cmd: () => { sfx.play("click"); if (tut) this.showModeSelect(); else this.showMainMenu(); } }
@@ -189,7 +226,10 @@ export class ScreensMixin {
 
   showResult() {
     this.clearTurnTimer();
-    const won = this.game.winner === 0 || this.game.difficulty === "tutorial";
+    this.finishRound();
+    if (this.online) this.recordOnlineResult();
+    const mv = this.matchResultView(), sv = this.seriesResultView();
+    const won = mv ? (mv.over ? mv.champion === 0 : this.game.winner === 0) : sv ? (sv.over ? sv.champion === 0 : this.game.winner === 0) : (this.game.winner === 0 || this.game.difficulty === "tutorial");
     sfx.play(won ? "win" : "error");
     this.modal = "result";
     this.vicT0 = performance.now();

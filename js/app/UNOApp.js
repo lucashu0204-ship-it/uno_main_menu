@@ -9,6 +9,7 @@ import { EmotesMixin } from './emotes.js';
 import { RenderMixin } from './render.js';
 import { OnlineMixin } from './online.js';
 import { TutorialMixin } from './tutorial.js';
+import { MatchMixin } from './match.js';
 export class UNOApp {
   constructor() {
     this.themeName = "朱漆茶室";
@@ -42,6 +43,8 @@ export class UNOApp {
     this.emotes = [];
     this.emoteMenuOpen = false;
     this.emoteCdUntil = 0;
+    this.initMatch();
+    this.initNet();
     this.showMainMenu();
     this.openChangelog();
     requestAnimationFrame(() => this.loop());
@@ -66,6 +69,7 @@ export class UNOApp {
     else if (this.modal === "color") this.askColor(this.pendingWildIdx);
     else if (this.modal === "result") this.buildResultBtns();
     else if (this.modal === "difficulty") this.showDifficultySelect();
+    else if (this.modal === "stats") this.openStats();
     else if (this.modal === "online") this.showOnlineMenu();
     else if (this.modal === "lobby") this.showLobby();
     else if (this.modal === "netinfo") this.showNetInfo(this.netNotice);
@@ -112,8 +116,8 @@ export class UNOApp {
 
   canAct() {
     return this.game && this.screen === "game" && this.game.currentPlayer === 0 &&
-      !this.game.gameOver && !this.busy && !this.modal;
+      !this.game.gameOver && !this.busy && !this.modal && !this.reconnect;
   }
 }
 
-applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin);
+applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin);

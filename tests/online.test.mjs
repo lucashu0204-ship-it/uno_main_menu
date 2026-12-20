@@ -98,14 +98,14 @@ await click(580, 230); handlers.pointerup({}); await sleep(30);
 check(calls.sheet === app.roomCode && /無法自動複製/.test(app.toast.text), '複製失敗應誠實提示並開後備視窗：' + (app.toast && app.toast.text));
 navigator.clipboard.writeText = async (t) => { calls.copied = t; };
 // 房主設定與踢人（透過大廳按鈕）
-await click(545, 536);                                    // 回合時限：30 → 60 秒
+await click(425, 536);                                    // 回合時限：30 → 60 秒
 check(await until(() => app.settings && app.settings.turnLimit === 60000), '房主按「回合時限」應切到 60 秒');
 check(await until(() => gmsgs.some((m) => m.t === 'lobby' && m.settings && m.settings.turnLimit === 60000)), '朋友應收到新設定');
-await click(815, 536);                                    // 電腦補位：開 → 關
+await click(680, 536);                                    // 電腦補位：開 → 關
 check(await until(() => app.settings && app.settings.fillBots === false), '房主按「電腦補位」應切成關');
-await click(815, 536);                                    // 再切回開
+await click(680, 536);                                    // 再切回開
 check(await until(() => app.settings && app.settings.fillBots === true), '再按一次應切回開');
-await click(545, 536); await click(545, 536); await click(545, 536);   // 60 → 不限 → 15 → 30，回到預設
+await click(425, 536); await click(425, 536); await click(425, 536);   // 60 → 不限 → 15 → 30，回到預設
 check(await until(() => app.settings.turnLimit === 30000), '循環後回到 30 秒');
 const kickedMsgs = []; let g2Closed = false;
 const guest2 = new P2PClient((m) => kickedMsgs.push(m), () => { g2Closed = true; }, { host: false, code: app.roomCode });

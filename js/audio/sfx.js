@@ -38,7 +38,7 @@ export class SoundEngine {
 
   loadVoiceClips() {
     if (!this.ctx || this.voiceLoad) return this.voiceLoad;
-    const clips = { nailong: 'audio/我是.mp3', reply: 'audio/我才是.mp3' };
+    const clips = { nailong: 'audio/我是.mp3', reply: 'audio/我才是.mp3', train: 'audio/菜就多練.mp3' };
     this.voiceLoad = Promise.all(Object.entries(clips).map(async ([name, path]) => {
       const response = await fetch(new URL(path, document.baseURI));
       if (!response.ok) throw new Error(`音效載入失敗：${path}`);
@@ -93,6 +93,15 @@ export class SoundEngine {
     }
     else if (type === 'emote') { this.tone('sine', 660, 880, 0.07, v * 0.4); this.tone('sine', 880, 990, 0.06, v * 0.3, 0.06); }
     else if (type === 'nailong') { this.tone('sine', 660, 660, 0.12, v * 0.45); this.tone('sine', 880, 880, 0.14, v * 0.45, 0.09); }
+    else if (type === 'plus2') {          // 牌飛過去 → 兩下重擊（時間對應 effects.js 的 280ms 飛行 + 110ms 間隔）
+      this.burst(900, 1, 0.22, v * 0.5, 300);
+      [0.28, 0.39].forEach((t, i) => { this.tone('sine', 150, 55, 0.2, v * (1 + 0.1 * i), t); this.burst(260, 0.8, 0.1, v * 0.6, 110, t); });
+    }
+    else if (type === 'plus4') {          // 四下太鼓般的重擊，最後一下加上低頻轟鳴
+      this.burst(1200, 1, 0.3, v * 0.55, 200);
+      [0.32, 0.45, 0.58, 0.71].forEach((t, i) => { this.tone('sine', 120 - i * 8, 40, 0.3, v * (1.1 + 0.1 * i), t); this.tone('triangle', 200, 70, 0.18, v * 0.5, t); this.burst(200, 0.7, 0.14, v * 0.7, 80, t); });
+      this.burst(1800, 0.6, 0.25, v * 0.6, 300, 0.71, true); this.tone('sawtooth', 70, 35, 0.7, v * 0.35, 0.71);
+    }
     else if (type === 'dragon') { this.tone('triangle', 880, 880, 0.14, v * 0.45); this.tone('triangle', 1320, 1320, 0.16, v * 0.45, 0.08); }
   }
 }

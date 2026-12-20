@@ -15,6 +15,7 @@ export class NetClient {
     });
   }
 
+  isOpen() { return !!this.ws && this.ws.readyState === 1; }
   send(obj) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj)); }
   close() { if (this.ws) { this.ws.onclose = null; this.ws.close(); } }
 }

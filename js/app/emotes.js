@@ -26,6 +26,10 @@ export class EmotesMixin {
     const isDragon = text.includes("奶龍");
     if (text === "我是奶龍") sfx.playVoice("nailong");
     else if (text === "我才是奶龍") sfx.playVoice("reply");
+    else if (text === "菜就多練") {                       // 困難模式三個電腦會一起喊：語音只播一次，避免疊在一起
+      const now = performance.now();
+      if (now - (this.trainVoiceAt ?? -1e9) > 2500) { this.trainVoiceAt = now; sfx.playVoice("train"); }
+    }
     else sfx.play(isDragon ? "nailong" : "emote");
     this.emotes = this.emotes.filter(e => e.player !== playerIdx);
     this.emotes.push({

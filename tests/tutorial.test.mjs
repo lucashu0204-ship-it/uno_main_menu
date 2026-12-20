@@ -53,7 +53,7 @@ await click(1262, 31); check(app.screen === 'mode', '說明頁「離開教學」
 // 隨時離開：教學局中
 await click(1010, 365); for (let i = 0; i < 4; i++) await click(950, 650);
 check(app.screen === 'game', '再次進入教學局');
-await click(1262, 31); check(app.modal === 'confirmQuit', '教學局中按「離開教學」應先確認');
+await click(1262, 92); check(app.modal === 'confirmQuit', '教學局中按「離開教學」應先確認');
 await click(805, 452); check(app.screen === 'mode', '確定後回到模式選擇（不是主選單）');
 check(errors.length === 0, '不應有例外：' + errors.map((e) => e.stack).join('\n'));
 console.log(`tutorial test ${fails ? 'FAILED' : 'OK'}`); process.exit(fails ? 1 : 0);

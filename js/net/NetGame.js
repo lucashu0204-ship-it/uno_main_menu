@@ -34,6 +34,14 @@ export class NetGame extends UNOGame {
     this.message = s.message; this.unoPending = slotOf(s.unoPending);
     this._unoUntil = s.unoLeft != null ? Date.now() + s.unoLeft : 0;
     this.gameOver = s.gameOver; this.winner = slotOf(s.winner);
+    // 多人連續對戰：把伺服器座位順序的資料轉成畫面位置（slot）
+    const bySlot = (arr, d = 0) => [0, 1, 2, 3].map((l) => (idxOf(l) < 0 || !arr ? d : arr[idxOf(l)]));
+    this.away = bySlot(s.away, false);
+    const sr = s.series;
+    this.series = sr ? { total: sr.total, played: sr.played, over: sr.over, champion: sr.champion >= 0 ? slotOf(sr.champion) : -1, wins: bySlot(sr.wins), points: bySlot(sr.points) } : null;
+    const rd = s.round;
+    this.round = rd ? { winner: slotOf(rd.winner), points: rd.points, per: [0, 1, 2, 3].map((l) => (idxOf(l) < 0 ? null : rd.per[idxOf(l)])) } : null;
+    this.nextMs = s.nextMs == null ? null : s.nextMs;
   }
 
   unoUntil() { return this._unoUntil || 0; }

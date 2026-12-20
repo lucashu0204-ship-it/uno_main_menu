@@ -2,9 +2,19 @@
 import { ZH_COLOR } from '../config/constants.js';
 import { Card, createDeck } from './Card.js';
 import { aiPlayEasy, aiPlayHard, aiPlayNormal } from './ai.js';
+import { HARD } from '../config/hard.js';
 
 // UNO 兩秒規則：剛剩 1 張牌時，出牌者有 2 秒可以先喊（這段時間不能被抓）；2 秒後才可能被抓
 export const UNO_GRACE_MS = 2000;
+
+const TRACK_COLORS = ["red", "yellow", "green", "blue"];
+// 公開資訊記錄（困難 AI 用）：lack = 推測「這個人沒有這個顏色」的把握（0~1）；called = 他上次用變色牌指定的顏色
+function newTrack(n) {
+  return {
+    lack: Array.from({ length: n }, () => ({ red: 0, yellow: 0, green: 0, blue: 0 })),
+    called: Array.from({ length: n }, () => null)
+  };
+}
 
 export class UNOGame {
   constructor(numPlayers = 4, difficulty = "normal", { humans = [0], names = null } = {}) {
@@ -26,6 +36,7 @@ export class UNOGame {
     this.lastAction = null;
     this.unoPending = null;
     this.colorPlayed = { red: 0, yellow: 0, green: 0, blue: 0, black: 0 };
+    this.track = newTrack(numPlayers);
   }
 
   start() {
@@ -41,9 +52,10 @@ export class UNOGame {
     this.mustDraw = false;
     this.lastAction = null;
     this.unoPending = null;
+    this.track = newTrack(this.numPlayers);
 
     if (this.difficulty === "easy") this.message = "奶龍模式啟動！送你兩張王牌，爽局開始！";
-    else if (this.difficulty === "hard") this.message = "困難模式啟動！電腦會算牌狙擊，小心你的手牌";
+    else if (this.difficulty === "hard") this.message = "困難模式啟動！電腦會記牌、猜你缺什麼顏色，小心被狙擊";
     else this.message = "遊戲開始！點擊手牌預覽，再點一次即可出牌";
 
     for (let i = 0; i < 7; i++) for (let p = 0; p < this.numPlayers; p++) this.hands[p].push(this.drawPile.pop());
@@ -55,6 +67,18 @@ export class UNOGame {
       if (i2 >= i1) i2++;
       hand[i1] = new Card("black", Math.random() < 0.5 ? "Wild" : "Wild+4");
       hand[i2] = new Card("black", Math.random() < 0.5 ? "Wild" : "Wild+4");
+    }
+
+    if (this.difficulty === "hard") {                    // 困難：每位電腦開局多拿變色牌（和奶龍模式對稱）
+      for (let p = 0; p < this.numPlayers; p++) {
+        if (this.isHuman(p)) continue;
+        const used = new Set();
+        for (let k = 0; k < HARD.aiStartWilds; k++) {
+          let i; do { i = Math.floor(Math.random() * this.hands[p].length); } while (used.has(i) && used.size < this.hands[p].length);
+          used.add(i);
+          this.hands[p][i] = new Card("black", Math.random() < 0.5 ? "Wild" : "Wild+4");
+        }
+      }
     }
 
     while (true) {
@@ -125,6 +149,7 @@ export class UNOGame {
       this.currentColor = chosenColor || ["red", "yellow", "green", "blue"][Math.floor(Math.random() * 4)];
       msg += `，指定${ZH_COLOR[this.currentColor]}色`;
     } else this.currentColor = card.color;
+    this.noteDiscard(playerIdx, card);
 
     if (card.value === "Skip") { this.currentPlayer = this.nextIndex(); msg += "，跳過下一家"; }
     else if (card.value === "Reverse") {
@@ -180,8 +205,12 @@ export class UNOGame {
       if (this.drawPile.length === 0) this.reshuffle();
       if (this.drawPile.length > 0) {
         let card = null;
-        if (boost && Math.random() < 0.75) {
+        const pBoost = boost === true ? 0.75 : (boost || 0);     // true = 0.75；正數 = 偏向抽到能出的牌的機率；負數 = 偏向抽到不能出的牌
+        if (pBoost > 0 && Math.random() < pBoost) {
           const idx = this.drawPile.findIndex(c => this.canPlay(c));
+          if (idx >= 0) card = this.drawPile.splice(idx, 1)[0];
+        } else if (pBoost < 0 && Math.random() < -pBoost) {
+          const idx = this.drawPile.findIndex(c => !this.canPlay(c));
           if (idx >= 0) card = this.drawPile.splice(idx, 1)[0];
         }
         if (!card) card = this.drawPile.pop();
@@ -190,8 +219,28 @@ export class UNOGame {
       }
     }
     if (this.unoPending === playerIdx) this.unoPending = null;     // 又抽牌了，不再是剩 1 張
+    if (drawn > 0 && this.track) {                                  // 抽到的牌可能剛好是那個顏色：推測的把握打折
+      const k = Math.pow(0.78, drawn), lack = this.track.lack[playerIdx];
+      for (const c of TRACK_COLORS) lack[c] *= k;
+    }
     this.lastAction = { kind: "draw", player: playerIdx, count: drawn };
     return drawn;
+  }
+
+  // 出了一張牌：他一定有這個顏色；變色牌指定的顏色他多半也有
+  noteDiscard(seat, card) {
+    const t = this.track;
+    if (!t) return;
+    if (card.isWild()) { t.called[seat] = this.currentColor; t.lack[seat][this.currentColor] = 0; }
+    else if (t.lack[seat][card.color] !== undefined) t.lack[seat][card.color] = 0;
+  }
+
+  // 沒牌可出而被迫抽牌：代表他（很可能）沒有目前的顏色
+  noteCantPlay(seat) {
+    const t = this.track, hand = this.hands[seat];
+    if (!t || !hand || hand.some((c) => this.canPlay(c))) return;
+    if (t.lack[seat][this.currentColor] !== undefined) t.lack[seat][this.currentColor] = 1;
+    if (t.called[seat] === this.currentColor) t.called[seat] = null;
   }
 
   reshuffle() {
@@ -215,7 +264,9 @@ export class UNOGame {
       this.pendingDraw = 0; this.mustDraw = false;
       this.currentPlayer = this.nextIndex();
     } else {
-      this.drawFromPile(seat, 1, this.difficulty === "easy");
+      this.noteCantPlay(seat);
+      const jinx = this.difficulty === "hard" && this.isHuman(seat) ? -HARD.humanJinx : 0;
+      this.drawFromPile(seat, 1, this.difficulty === "easy" || jinx);
       this.message = `${who}抽了 1 張牌`;
       this.currentPlayer = this.nextIndex();
     }

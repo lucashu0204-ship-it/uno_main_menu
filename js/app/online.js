@@ -9,10 +9,117 @@ import { seatGeo } from '../render/lobbyUI.js';
 import { P2PClient } from '../net/p2p.js';
 import { copyText } from '../utils/clipboard.js';
 import { askText, showCodeSheet } from '../utils/dialog.js';
+import { ctx } from '../core/canvas.js';
+import { rrect, text2 } from '../render/primitives.js';
+import { UI_FONT } from '../config/constants.js';
+import { recordMatch, recordRound } from '../config/stats.js';
+
+const SESSION_KEY = 'uno_session';
+const RECONNECT_MAX = 14;                       // 約 45 秒內持續嘗試重連
 
 export class OnlineMixin {
+  initNet() {
+    this.session = null; this.reconnect = null; this.netKind = '';
+    if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.checkNetAlive(); });
+    if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('online', () => this.checkNetAlive());
+  }
+
+  // ---- 斷線重連 ----
+  saveSession() {
+    const s = this.session;
+    if (!s || s.host) return;                                    // P2P 房主的房間就在自己的瀏覽器裡，無法重連
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify({ code: s.code, token: s.token, ws: s.ws, t: Date.now() })); } catch { /* 無儲存空間 */ }
+  }
+  clearSession() { try { localStorage.removeItem(SESSION_KEY); } catch { /* 無儲存空間 */ } }
+  loadSavedSession() {
+    try {
+      const v = JSON.parse(localStorage.getItem(SESSION_KEY));
+      if (v && v.code && v.token && Date.now() - v.t < 20 * 60000 && !!v.ws === !!window.UNO_SERVER) return v;
+    } catch { /* 沒有或壞掉的紀錄 */ }
+    return null;
+  }
+  canResume() { const s = this.session; return !!(s && s.token && !s.host && this.online); }
+  seriesActive() { const sr = this.game && this.game.series; return !!(sr && !sr.over); }
+
+  beginReconnect() {
+    this.reconnect = { tries: 0, t0: performance.now(), timer: null, busy: false, joinTimer: null };
+    this.scheduleReconnect(0);
+  }
+  scheduleReconnect(delay) {
+    const r = this.reconnect;
+    if (!r) return;
+    if (r.timer) clearTimeout(r.timer);
+    const d = delay === undefined ? Math.min(1000 * Math.max(r.tries, 1), 4000) : delay;
+    r.timer = setTimeout(() => this.attemptReconnect(), d);
+  }
+  stopReconnect() {
+    const r = this.reconnect;
+    if (r) { if (r.timer) clearTimeout(r.timer); if (r.joinTimer) clearTimeout(r.joinTimer); }
+    this.reconnect = null;
+  }
+  giveUpReconnect(msg) {
+    this.stopReconnect();
+    this.leaveOnline();
+    this.showNetInfo(msg);
+  }
+  async attemptReconnect() {
+    const r = this.reconnect, s = this.session;
+    if (!r || !s || r.busy) return;
+    r.timer = null;
+    if (++r.tries > RECONNECT_MAX) return this.giveUpReconnect('無法重新連線，請回到主選單重新加入房間');
+    r.busy = true;
+    const Client = s.ws ? NetClient : P2PClient;
+    const net = new Client(
+      (m) => { if (this.net === net) this.onNetMessage(m); },
+      () => { if (this.net === net) this.onNetClose(); },
+      { host: false, code: s.code }
+    );
+    this.net = net;
+    try { await net.connect(); } catch (e) {
+      r.busy = false;
+      if (this.net !== net) return;
+      this.net = null;
+      if (e && e.message === '找不到房間') return this.giveUpReconnect('房間已關閉（房主已離開）');
+      return this.scheduleReconnect();
+    }
+    r.busy = false;
+    if (this.net !== net || this.reconnect !== r) return;
+    net.send({ t: 'rejoin', code: s.code, token: s.token });
+    r.joinTimer = setTimeout(() => {                             // 送出後一直沒回應：當作這次失敗，重來
+      if (this.reconnect !== r || this.net !== net) return;
+      this.net = null; try { net.close(); } catch { /* 忽略 */ }
+      this.scheduleReconnect();
+    }, 8000);
+  }
+  // 手機從背景切回來、或網路恢復時：連線若已死就立刻重連
+  checkNetAlive() {
+    if (!this.canResume()) return;
+    if (this.reconnect) { if (!this.reconnect.busy) this.scheduleReconnect(0); return; }
+    const net = this.net;
+    if (net && net.isOpen && !net.isOpen()) { this.net = null; try { net.close(); } catch { /* 忽略 */ } this.onNetClose(); }
+  }
+  // 從「多人連線」選單回到上次的房間（例如瀏覽器被系統關掉後重開）
+  onlineResume(saved) {
+    this.leaveOnline();
+    this.online = true; this.netKind = 'join';
+    this.session = { code: saved.code, token: saved.token, ws: !!saved.ws, host: false };
+    this.netNotice = '重新連線中…';
+    this.beginReconnect();
+    this.showOnlineMenu();
+  }
+  drawNetBanner(now) {
+    const r = this.reconnect;
+    if (!r || this.modal === 'online') return;
+    const y = this.screen === 'game' ? 98 : 36;
+    rrect(ctx, W / 2 - 250, y - 20, W / 2 + 250, y + 20, 20, 'rgba(20,16,12,0.94)', T.SHU, 2);
+    ctx.strokeStyle = T.GOLD; ctx.lineWidth = 3; ctx.beginPath();
+    ctx.arc(W / 2 - 218, y, 9, now / 220, now / 220 + Math.PI * 1.4); ctx.stroke();
+    text2(ctx, W / 2 + 12, y, `連線中斷，重新連線中…（第 ${Math.max(1, r.tries)} 次）`, 17, T.PAPER, null, 'center', UI_FONT, 'normal');
+  }
+
   leaveOnline() {
     const net = this.net;
+    this.stopReconnect(); this.session = null; this.clearSession();
     this.net = null; this.online = false; this.lobby = null; this.roomCode = '';
     this.connecting = false; this.resultShown = false; this.autoSort = false; this.seatT = {}; this.toast = null;
     if (net) { net.send({ t: 'leave' }); net.close(); }
@@ -31,10 +138,12 @@ export class OnlineMixin {
   showOnlineMenu() {
     this.modal = 'online'; this.lockInput(200);
     this.ovBtns = [
-      { cx: W / 2 - 220, cy: 335, w: 400, h: 290, style: 'invisible', disabled: this.connecting, cmd: () => { sfx.play('click'); this.onlineStart('create'); } },
-      { cx: W / 2 + 220, cy: 335, w: 400, h: 290, style: 'invisible', disabled: this.connecting, cmd: () => { sfx.play('click'); this.onlineStart('join'); } },
+      { cx: W / 2 - 220, cy: 335, w: 400, h: 290, style: 'invisible', disabled: this.connecting || !!this.reconnect, cmd: () => { sfx.play('click'); this.onlineStart('create'); } },
+      { cx: W / 2 + 220, cy: 335, w: 400, h: 290, style: 'invisible', disabled: this.connecting || !!this.reconnect, cmd: () => { sfx.play('click'); this.onlineStart('join'); } },
       { cx: W / 2, cy: 640, w: 200, h: 52, text: '返回', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } }
     ];
+    const saved = !this.online && !this.connecting ? this.loadSavedSession() : null;
+    if (saved) this.ovBtns.push({ cx: W / 2, cy: 592, w: 380, h: 40, text: `重新連回房間 ${saved.code}`, style: 'solid', color: '#2b6e58', px: 17, cmd: () => { sfx.play('click'); this.onlineResume(saved); } });
   }
 
   async onlineStart(kind) {
@@ -54,7 +163,7 @@ export class OnlineMixin {
       code = v.trim().toUpperCase();
     }
     this.leaveOnline();
-    this.online = true; this.connecting = true;
+    this.online = true; this.connecting = true; this.netKind = kind;
     this.netNotice = window.UNO_SERVER ? '連線中…（伺服器休眠時首次連線約需 1 分鐘）' : '連線中…';
     this.showOnlineMenu();
     // 有設定 window.UNO_SERVER 才走自架伺服器；預設是無伺服器的 P2P（房主執行房間）
@@ -76,7 +185,12 @@ export class OnlineMixin {
 
   onNetMessage(m) {
     switch (m.t) {
-      case 'joined': this.roomCode = m.code; this.mySeat = m.seat; this.netNotice = ''; break;
+      case 'joined':
+        this.roomCode = m.code; this.mySeat = m.seat; this.netNotice = '';
+        if (m.token) { this.session = { code: m.code, token: m.token, ws: !!window.UNO_SERVER, host: this.netKind === 'create' && !window.UNO_SERVER }; this.saveSession(); }
+        if (m.resumed) { this.stopReconnect(); this.toast = { text: '已重新連線', t0: performance.now() }; if (this.modal === 'online') this.modal = null; }
+        break;
+      case 'replaced': this.leaveOnline(); this.showNetInfo('你已在別處重新連線，這裡已離開房間'); break;
       case 'lobby':
         this.seatT = this.seatT || {};
         m.players.forEach((p, i) => { if (p && !(this.lobby && this.lobby[i] && this.lobby[i].name === p.name)) this.seatT[i] = performance.now(); });
@@ -90,6 +204,7 @@ export class OnlineMixin {
         break;
       }
       case 'error':
+        if (m.code === 'rejoin') { this.giveUpReconnect(m.msg); break; }
         sfx.play('error');
         if (this.screen === 'game' && this.game) this.game.message = m.msg;
         else if (!this.roomCode) { this.leaveOnline(); this.netNotice = m.msg; this.showOnlineMenu(); }
@@ -105,7 +220,8 @@ export class OnlineMixin {
     const lobby = this.lobby || [];
     const me = lobby.find((p) => p && p.seat === this.mySeat);
     const host = !!(me && me.host), by = 668;
-    const st = this.settings || { turnLimit: 30000, fillBots: true };
+    const st = this.settings || { turnLimit: 30000, fillBots: true, games: 1 };
+    const games = st.games || 1;
     const humans = lobby.filter(Boolean).length;
     this.ovBtns = [
       { cx: W / 2 - 100, cy: 230, w: 180, h: 64, text: '複製代碼', style: 'ghost', px: 22, gesture: true, cmd: () => { sfx.play('click'); this.copyRoomCode(); } },
@@ -115,8 +231,9 @@ export class OnlineMixin {
       const order = [30000, 60000, 0, 15000];
       const next = order[(order.indexOf(st.turnLimit) + 1) % order.length];
       this.ovBtns.push(
-        { cx: W / 2 - 135, cy: 536, w: 250, h: 64, text: `回合時限：${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}`, style: 'ghost', px: 16, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'settings', turnLimit: next }); } },
-        { cx: W / 2 + 135, cy: 536, w: 250, h: 64, text: `電腦補位：${st.fillBots ? '開' : '關'}`, style: 'ghost', px: 16, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'settings', fillBots: !st.fillBots }); } },
+        { cx: W / 2 - 255, cy: 536, w: 240, h: 64, text: `回合時限：${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}`, style: 'ghost', px: 16, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'settings', turnLimit: next }); } },
+        { cx: W / 2, cy: 536, w: 240, h: 64, text: `電腦補位：${st.fillBots ? '開' : '關'}`, style: 'ghost', px: 16, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'settings', fillBots: !st.fillBots }); } },
+        { cx: W / 2 + 255, cy: 536, w: 240, h: 64, text: `連續對戰：${games} 場`, style: games > 1 ? 'solid' : 'ghost', color: '#2b6e58', px: 16, cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'settings', games: (games % 5) + 1 }); } },
       );
       lobby.forEach((p, i) => {                       // 踢人：座位卡右上角
         if (!p || p.host) return;
@@ -163,6 +280,7 @@ export class OnlineMixin {
     const handKey = () => g.hands[0].map((c) => c.color + c.value).join();
     const keyBefore = fresh ? '' : handKey();
     g.apply(s);
+    this.nextAt = s.nextMs != null ? performance.now() + s.nextMs : 0;
     const myDraw = !fresh && s.seq !== this.lastSeq && s.lastAction && s.lastAction.kind === 'draw' && s.lastAction.player === s.seat;
     if (this.autoSort && !myDraw) g.sortHand(0);   // 自己抽牌：等動畫播完再理牌
     if (!fresh && this.modal === 'color' && handKey() !== keyBefore) { this.modal = null; this.ovBtns = []; this.selectedIdx = null; }   // 選色時手牌被改動 → 取消，避免選到錯的牌
@@ -227,8 +345,26 @@ export class OnlineMixin {
   }
 
   onNetClose() {
-    this.net = null; this.online = false; this.connecting = false;
-    if (this.modal === 'result') return;
+    this.net = null; this.connecting = false;
+    if (this.reconnect) { if (!this.reconnect.busy) this.scheduleReconnect(); return; }       // 重連中的連線又斷了：稍後再試
+    const finished = this.modal === 'result' && !this.seriesActive();                         // 整場已結束：不需要重連
+    if (this.canResume() && !finished) { this.beginReconnect(); return; }
+    this.online = false;
+    if (finished) return;
     this.showNetInfo('與伺服器的連線中斷');
+  }
+
+  // 多人結算：把這一場記進戰績（每場只記一次）；連續對戰整場結束時另外記一次整場結果
+  recordOnlineResult() {
+    const g = this.game;
+    if (!g || this.recordedGame === g) return;
+    this.recordedGame = g;
+    const won = g.winner === 0;
+    recordRound('online', won, won && g.round ? g.round.points : 0);
+    if (g.series && g.series.over && g.series.total > 1) recordMatch('online', g.series.champion === 0);
+  }
+  seriesResultView() {
+    const g = this.game;
+    return this.online && g && g.gameOver && g.series && g.series.total > 1 ? g.series : null;
   }
 }

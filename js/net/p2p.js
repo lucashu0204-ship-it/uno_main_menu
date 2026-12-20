@@ -83,6 +83,8 @@ export class P2PClient {
     });
   }
 
+  isOpen() { return this.host ? !!this.local : !!(this.dc && this.dc.open); }
+
   send(obj) {
     const s = JSON.stringify(obj);
     if (this.host) { if (this.local) this.local.message(s); }

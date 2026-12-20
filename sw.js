@@ -1,9 +1,9 @@
 // Service Worker：安裝後單機可離線；連線時永遠優先抓最新版（network-first）
 // 所有網址都相對於 SW 所在位置，所以放在 GitHub Pages 的 /專案名稱/ 底下也能運作
-const CACHE = 'uno-v4.1.0-audio';
+const CACHE = 'uno-v4.2.0-audio';
 const ROOT = self.registration.scope;
 const abs = (p, base = ROOT) => new URL(p, base).href;
-const STATIC = ['./', 'index.html', 'css/style.css', 'manifest.json', 'audio/我是.mp3', 'audio/我才是.mp3', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'].map((p) => abs(p));
+const STATIC = ['./', 'index.html', 'css/style.css', 'manifest.json', 'audio/我是.mp3', 'audio/我才是.mp3', 'audio/菜就多練.mp3', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'].map((p) => abs(p));
 
 // 從 main.js 開始沿著 import 自動找出所有模組，免去手動維護清單
 async function crawl(url, seen, cache) {
