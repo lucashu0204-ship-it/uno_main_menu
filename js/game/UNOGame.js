@@ -200,6 +200,7 @@ export class UNOGame {
   }
 
   drawFromPile(playerIdx, count = 1, boost = false) {
+    const pen = this.mustDraw && this.pendingDraw > 0 && count === this.pendingDraw;   // 吃下 +2 / +4 的罰抽（演出用）
     let drawn = 0;
     for (let i = 0; i < count; i++) {
       if (this.drawPile.length === 0) this.reshuffle();
@@ -223,7 +224,7 @@ export class UNOGame {
       const k = Math.pow(0.78, drawn), lack = this.track.lack[playerIdx];
       for (const c of TRACK_COLORS) lack[c] *= k;
     }
-    this.lastAction = { kind: "draw", player: playerIdx, count: drawn };
+    this.lastAction = { kind: "draw", player: playerIdx, count: drawn, pen };
     return drawn;
   }
 

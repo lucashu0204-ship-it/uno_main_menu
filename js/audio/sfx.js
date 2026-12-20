@@ -93,14 +93,14 @@ export class SoundEngine {
     }
     else if (type === 'emote') { this.tone('sine', 660, 880, 0.07, v * 0.4); this.tone('sine', 880, 990, 0.06, v * 0.3, 0.06); }
     else if (type === 'nailong') { this.tone('sine', 660, 660, 0.12, v * 0.45); this.tone('sine', 880, 880, 0.14, v * 0.45, 0.09); }
-    else if (type === 'plus2') {          // 牌飛過去 → 兩下重擊（時間對應 effects.js 的 280ms 飛行 + 110ms 間隔）
-      this.burst(900, 1, 0.22, v * 0.5, 300);
-      [0.28, 0.39].forEach((t, i) => { this.tone('sine', 150, 55, 0.2, v * (1 + 0.1 * i), t); this.burst(260, 0.8, 0.1, v * 0.6, 110, t); });
+    else if (type === 'atk2') { this.burst(900, 1, 0.2, v * 0.45, 320); this.tone('sine', 170, 90, 0.18, v * 0.6, 0.06); }      // 打出 +2：揮出去的氣勢
+    else if (type === 'atk4') { this.burst(1300, 1, 0.3, v * 0.55, 220); this.tone('sine', 130, 60, 0.28, v * 0.75, 0.05); this.tone('triangle', 220, 90, 0.2, v * 0.4, 0.05); }
+    else if (type === 'hit2') {          // 吃下 +2：兩下重擊（對應抽牌動畫 260ms 飛行 + 90ms 間隔）
+      [0.26, 0.35].forEach((t, i) => { this.tone('sine', 150, 55, 0.2, v * (1 + 0.1 * i), t); this.burst(260, 0.8, 0.1, v * 0.6, 110, t); });
     }
-    else if (type === 'plus4') {          // 四下太鼓般的重擊，最後一下加上低頻轟鳴
-      this.burst(1200, 1, 0.3, v * 0.55, 200);
-      [0.32, 0.45, 0.58, 0.71].forEach((t, i) => { this.tone('sine', 120 - i * 8, 40, 0.3, v * (1.1 + 0.1 * i), t); this.tone('triangle', 200, 70, 0.18, v * 0.5, t); this.burst(200, 0.7, 0.14, v * 0.7, 80, t); });
-      this.burst(1800, 0.6, 0.25, v * 0.6, 300, 0.71, true); this.tone('sawtooth', 70, 35, 0.7, v * 0.35, 0.71);
+    else if (type === 'hit4') {          // 吃下 +4（或疊加後 4 張以上）：太鼓般的連續重擊，最後加上低頻轟鳴
+      [0.26, 0.35, 0.44, 0.53].forEach((t, i) => { this.tone('sine', 120 - i * 8, 40, 0.3, v * (1.1 + 0.1 * i), t); this.tone('triangle', 200, 70, 0.18, v * 0.5, t); this.burst(200, 0.7, 0.14, v * 0.7, 80, t); });
+      this.burst(1800, 0.6, 0.25, v * 0.6, 300, 0.53, true); this.tone('sawtooth', 70, 35, 0.7, v * 0.35, 0.53);
     }
     else if (type === 'dragon') { this.tone('triangle', 880, 880, 0.14, v * 0.45); this.tone('triangle', 1320, 1320, 0.16, v * 0.45, 0.08); }
   }

@@ -189,6 +189,14 @@ export class RenderMixin {
       this.drawOpponent(p, Math.max(cnt, 0), g.currentPlayer === p && !g.gameOver);
       if (so) ctx.restore();
     }
+    if (g.mustDraw && g.pendingDraw > 0 && g.currentPlayer > 0 && !g.gameOver) {      // 還在疊加：受罰的人旁邊顯示目前要吃幾張
+      const [px, py] = getOppPos()[g.currentPlayer], bx = px + PANEL_W / 2 - 4, by = py - PANEL_H / 2 - 2, pulse = 1 + 0.08 * Math.sin(now / 160);
+      ctx.save(); ctx.translate(bx, by); ctx.scale(pulse, pulse);
+      ctx.fillStyle = T.SHU; ctx.strokeStyle = T.GOLD; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      text2(ctx, bx, by, `+${g.pendingDraw}`, 20, "#ffffff", null, "center", TITLE_FONT);
+    }
 
     const [dx, dy] = getDrawC();
     for (const k of [2, 1, 0]) drawBack(ctx, dx - TABLE_CW / 2 - k * 2.5, dy - TABLE_CH / 2 - k * 2.5, TABLE_CW, TABLE_CH);

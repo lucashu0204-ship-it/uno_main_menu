@@ -26,7 +26,7 @@ export class NetGame extends UNOGame {
     const prev = this.discardPile[this.discardPile.length - 1], top = new Card(s.top.color, s.top.value);
     this.discardPile = prev ? [prev, top] : [top];   // 保留上一張，動畫期間牌堆才不會空掉
     const a = s.lastAction;
-    this.lastAction = a ? { kind: a.kind, player: slotOf(a.player), card: a.card ? new Card(a.card.color, a.card.value) : null, count: a.count } : null;
+    this.lastAction = a ? { kind: a.kind, player: slotOf(a.player), card: a.card ? new Card(a.card.color, a.card.value) : null, count: a.count, pen: !!a.pen } : null;
     this.drawPile = new Array(s.drawCount).fill(null);
     this.currentColor = s.currentColor; this.direction = s.direction;
     this.currentPlayer = slotOf(s.currentPlayer);
