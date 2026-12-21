@@ -30,6 +30,10 @@ export class InputMixin {
       } else this.emoteMenuOpen = false;
     }
 
+    if (!this.tapFx) this.tapFx = [];
+    this.tapFx.push({ kind: "tap", x: mx, y: my, t0: performance.now() });          // 任何點擊都有漣漪回饋
+    if (this.tapFx.length > 12) this.tapFx.shift();
+
     const list = this.modal ? this.ovBtns : this.btns;
     let best = null, bestD = Infinity;             // 點擊範圍重疊時，選「離中心最近」的按鍵
     for (const b of list) {
@@ -45,7 +49,8 @@ export class InputMixin {
       return;
     }
     if (best) {
-      this.pressed = { b: best, t: performance.now() };   // 按下回饋 + 手機震動
+      // 按下回饋：記下按鈕的位置與大小（不是按鈕物件）。按下後畫面常會重建按鈕，綁物件的話回饋會立刻消失
+      this.pressed = { b: best, t: performance.now(), geo: { cx: best.cx, cy: best.cy, w: best.w, h: best.h } };
       try { if (navigator.vibrate) navigator.vibrate(10); } catch { /* 不支援 */ }
       if (best.gesture) { this.gestureCmd = { fn: best.cmd, t: performance.now() }; return; }   // 複製 / 分享：等手指放開再執行
       best.cmd(); return;

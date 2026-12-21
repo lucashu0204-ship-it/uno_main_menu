@@ -5,6 +5,8 @@ import { CH, CW, EMOTES, NAILONG_OBJ, TRAIN_OBJ } from '../config/constants.js';
 import { W } from '../config/layout.js';
 import { T } from '../config/theme.js';
 
+const AI_NEVER_EMOTES = ["nailong", "liuqi"];
+
 export class GameplayMixin {
   onSortHand() {
     if (!this.game || this.modal) return;
@@ -86,7 +88,7 @@ export class GameplayMixin {
     [1, 2, 3].forEach((p, i) => {
       setTimeout(() => {
         if (this.game === g && !g.gameOver) this.sendEmote(p, TRAIN_OBJ, "菜就多練");
-      }, i * 140);
+      }, i * 140 + Math.random() * 70);
     });
   }
 
@@ -97,8 +99,7 @@ export class GameplayMixin {
     if (g.unoPending === 0) {
       g.unoPending = null;
       g.message = "UNO！！";
-      sfx.play("uno");
-      this.addPopup("UNO!", T.GOLD, 92);
+      this.triggerUnoFx(0);                                  // 定格 + 印章（含音效）
     } else if ([1, 2, 3].includes(g.unoPending)) {
       const p = g.unoPending;
       if (Date.now() < g.unoUntil()) {                       // 兩秒規則：對方還在緩衝期，不能抓
@@ -135,6 +136,13 @@ export class GameplayMixin {
     }
   }
 
+  // 電腦隨機說的語錄：奶龍有專屬流程，「柳琪」只給玩家自己用，電腦不會主動說
+  aiRandomEmote(difficulty) {
+    if (difficulty === "easy" && Math.random() < 0.7) return NAILONG_OBJ;
+    const pool = EMOTES.filter(e => !AI_NEVER_EMOTES.includes(e.id));
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   aiStep() {
     const g = this.game;
     if (!g || this.screen !== "game") return;
@@ -145,13 +153,7 @@ export class GameplayMixin {
     g.aiPlay(p);
     const chance = g.difficulty === "easy" ? 0.45 : (g.difficulty === "hard" ? 0.1 : 0.18);
     if (Math.random() < chance) {
-      let pick;
-      if (g.difficulty === "easy" && Math.random() < 0.7) {
-        pick = NAILONG_OBJ;
-      } else {
-        const pool = EMOTES.filter(e => e.id !== "nailong");
-        pick = pool[Math.floor(Math.random() * pool.length)];
-      }
+      const pick = this.aiRandomEmote(g.difficulty);
       setTimeout(() => {
         if (this.game === g && !g.gameOver) this.sendEmote(p, pick);
       }, 400 + Math.random() * 700);

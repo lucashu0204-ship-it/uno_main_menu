@@ -3,7 +3,7 @@
 const CACHE = 'uno-v4.2.0-audio';
 const ROOT = self.registration.scope;
 const abs = (p, base = ROOT) => new URL(p, base).href;
-const STATIC = ['./', 'index.html', 'css/style.css', 'manifest.json', 'audio/我是.mp3', 'audio/我才是.mp3', 'audio/菜就多練.mp3', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'].map((p) => abs(p));
+const STATIC = ['./', 'index.html', 'css/style.css', 'manifest.json', 'audio/我是.mp3', 'audio/我才是.mp3', 'audio/菜就多練.mp3', 'audio/柳琪.mp3', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'].map((p) => abs(p));
 
 // 從 main.js 開始沿著 import 自動找出所有模組，免去手動維護清單
 async function crawl(url, seen, cache) {

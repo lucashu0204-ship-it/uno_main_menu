@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server/index.js",
-    "test": "node tests/score.test.mjs && node tests/clipboard.test.mjs && node tests/game.test.mjs && node tests/room.test.mjs && node tests/netgame.test.mjs && node tests/room-v4.test.mjs && node tests/room-v41.test.mjs && node tests/online.test.mjs && node tests/uno-rule.test.mjs && node tests/tutorial.test.mjs && node tests/ui.test.mjs && node tests/penalty-fx.test.mjs && node tests/hard-ai.test.mjs && node tests/match.test.mjs && node tests/reconnect.test.mjs && node tests/series.test.mjs && node tests/reconnect-ui.test.mjs && node tests/voice.test.mjs"
+    "test": "node tests/score.test.mjs && node tests/clipboard.test.mjs && node tests/game.test.mjs && node tests/room.test.mjs && node tests/netgame.test.mjs && node tests/room-v4.test.mjs && node tests/room-v41.test.mjs && node tests/online.test.mjs && node tests/uno-rule.test.mjs && node tests/tutorial.test.mjs && node tests/ui.test.mjs && node tests/penalty-fx.test.mjs && node tests/hard-ai.test.mjs && node tests/match.test.mjs && node tests/reconnect.test.mjs && node tests/series.test.mjs && node tests/reconnect-ui.test.mjs && node tests/voice.test.mjs && node tests/fx-extra.test.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"

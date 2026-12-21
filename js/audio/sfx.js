@@ -38,7 +38,7 @@ export class SoundEngine {
 
   loadVoiceClips() {
     if (!this.ctx || this.voiceLoad) return this.voiceLoad;
-    const clips = { nailong: 'audio/我是.mp3', reply: 'audio/我才是.mp3', train: 'audio/菜就多練.mp3' };
+    const clips = { nailong: 'audio/我是.mp3', reply: 'audio/我才是.mp3', train: 'audio/菜就多練.mp3', liuqi: 'audio/柳琪.mp3' };
     this.voiceLoad = Promise.all(Object.entries(clips).map(async ([name, path]) => {
       const response = await fetch(new URL(path, document.baseURI));
       if (!response.ok) throw new Error(`音效載入失敗：${path}`);
@@ -48,7 +48,7 @@ export class SoundEngine {
     return this.voiceLoad;
   }
 
-  async playVoice(name) {
+  async playVoice(name, rate = 1, pan = 0) {
     this.init();
     if (!this.ctx || !this.voiceOut || this.volume <= 0) return;
     if (!this.voiceBuffers.has(name)) await this.loadVoiceClips();
@@ -57,7 +57,11 @@ export class SoundEngine {
     this.voiceOut.gain.setTargetAtTime(Math.pow(this.volume / 20, 1.3) * 0.9, this.ctx.currentTime, 0.015);
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(this.voiceOut);
+    if (rate !== 1) source.playbackRate.value = rate;
+    if (pan !== 0 && this.ctx.createStereoPanner) {                       // 多人一起喊：每個人在左 / 中 / 右不同位置
+      const panner = this.ctx.createStereoPanner(); panner.pan.value = pan;
+      source.connect(panner); panner.connect(this.voiceOut);
+    } else source.connect(this.voiceOut);
     source.start();
   }
 
@@ -93,6 +97,9 @@ export class SoundEngine {
     }
     else if (type === 'emote') { this.tone('sine', 660, 880, 0.07, v * 0.4); this.tone('sine', 880, 990, 0.06, v * 0.3, 0.06); }
     else if (type === 'nailong') { this.tone('sine', 660, 660, 0.12, v * 0.45); this.tone('sine', 880, 880, 0.14, v * 0.45, 0.09); }
+    else if (type === 'rev') { this.burst(400, 1, 0.38, v * 0.5, 2600); this.tone('triangle', 330, 660, 0.2, v * 0.45, 0.05); this.tone('triangle', 495, 990, 0.22, v * 0.4, 0.17); }   // 迴轉：掃過桌面
+    else if (type === 'wild') { [392, 494, 587, 784].forEach((f, i) => this.tone('triangle', f, f * 1.01, 0.24, v * 0.42, i * 0.07)); this.burst(2400, 2, 0.12, v * 0.25, 5000, 0.2, true); }   // 變色：往上的琴音
+    else if (type === 'heart') { this.tone('sine', 72, 46, 0.16, v * 1.0); this.tone('sine', 62, 40, 0.2, v * 0.9, 0.17); }   // 有人剩 1～2 張：心跳
     else if (type === 'atk2') { this.burst(900, 1, 0.2, v * 0.45, 320); this.tone('sine', 170, 90, 0.18, v * 0.6, 0.06); }      // 打出 +2：揮出去的氣勢
     else if (type === 'atk4') { this.burst(1300, 1, 0.3, v * 0.55, 220); this.tone('sine', 130, 60, 0.28, v * 0.75, 0.05); this.tone('triangle', 220, 90, 0.2, v * 0.4, 0.05); }
     else if (type === 'hit2') {          // 吃下 +2：兩下重擊（對應抽牌動畫 260ms 飛行 + 90ms 間隔）

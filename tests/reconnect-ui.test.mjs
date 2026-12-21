@@ -96,7 +96,20 @@ check(app.screen === 'game' && app.game && app.mySeat === 1, '重連後仍是原
 check(await until(() => app.modal === 'result' && app.game.gameOver && app.game.series.played === 1, 20000), '第 1 場結束應顯示結算');
 check(app.seriesResultView() && app.seriesResultView().total === 2 && app.ovBtns.length === 1 && app.ovBtns[0].text === '離開房間', '場間結算只提供「離開房間」');
 check(STATS.rounds.online.g === 1, '多人第 1 場應記入戰績');
-check(await until(() => app.screen === 'game' && app.modal === null && !app.game.gameOver, 5000), '應自動開始第 2 場');
+check(app.game.isHost === false, '朋友不是房主：沒有「馬上開始」按鈕');
+{                                                          // 模擬房主：應多出「馬上開始下一場」，按下會送出 next
+  const sent = []; const realNet = app.net; app.net = { send: (m) => sent.push(m), isOpen: () => true, close() {} };
+  app.game.isHost = true; app.buildResultBtns();
+  const b = app.ovBtns.find((x) => x.text === '馬上開始下一場');
+  check(!!b && app.ovBtns.length === 2, '房主在場間結算應有「馬上開始下一場」');
+  if (b) b.cmd();
+  check(sent.some((m) => m.t === 'next'), '按下應送出 next');
+  app.game.isHost = false; app.net = realNet; app.buildResultBtns();
+}
+host.send({ t: 'next' });                                  // 真正的房主（無畫面）跳過倒數：2.5 秒的等待應被省掉
+const tSkip = Date.now();
+check(await until(() => app.screen === 'game' && app.modal === null && !app.game.gameOver, 5000), '應開始第 2 場');
+check(Date.now() - tSkip < 1800, `房主「馬上開始」後應立刻開始，不用等倒數（實際 ${Date.now() - tSkip}ms）`);
 check(await until(() => app.modal === 'result' && app.game.series.over, 20000), '第 2 場結束後整場結算');
 check(app.ovBtns.some((b) => b.text === '回到房間') && app.ovBtns.some((b) => b.text === '回主畫面'), '整場結束可回到房間');
 check(STATS.rounds.online.g === 2 && STATS.matches.online.g === 1, `戰績：多人 2 局、1 場（實際 ${STATS.rounds.online.g} 局 / ${STATS.matches.online.g} 場）`);

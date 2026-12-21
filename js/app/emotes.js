@@ -8,6 +8,9 @@ import { ctx } from '../core/canvas.js';
 import { rrect, text2 } from '../render/primitives.js';
 import { blend, easeOutBack, easeOutCubic } from '../utils/math.js';
 
+const TRAIN_RATE = [1, 0.93, 1.0, 1.08];   // 各座位喊「菜就多練」的音高（播放速度）
+const TRAIN_PAN = [0, -0.65, 0, 0.65];      // 各座位的聲音位置：左家在左、右家在右、對家在中間
+
 export class EmotesMixin {
   toggleEmoteMenu() {
     if (!this.game || this.game.gameOver || this.modal) return;
@@ -26,10 +29,8 @@ export class EmotesMixin {
     const isDragon = text.includes("奶龍");
     if (text === "我是奶龍") sfx.playVoice("nailong");
     else if (text === "我才是奶龍") sfx.playVoice("reply");
-    else if (text === "菜就多練") {                       // 困難模式三個電腦會一起喊：語音只播一次，避免疊在一起
-      const now = performance.now();
-      if (now - (this.trainVoiceAt ?? -1e9) > 2500) { this.trainVoiceAt = now; sfx.playVoice("train"); }
-    }
+    else if (text === "菜就多練") sfx.playVoice("train", TRAIN_RATE[playerIdx] || 1, TRAIN_PAN[playerIdx] || 0);   // 和「我是／我才是」一樣每個人各喊一次：三個電腦錯開幾毫秒、音高略有不同，聽起來是一群人一起喊
+    else if (text === "柳琪") sfx.playVoice("liuqi");
     else sfx.play(isDragon ? "nailong" : "emote");
     this.emotes = this.emotes.filter(e => e.player !== playerIdx);
     this.emotes.push({
@@ -71,8 +72,8 @@ export class EmotesMixin {
         }
       } else if (Math.random() < 0.45) {
         let replyPool = ["tea", "thanks", "bring"];
-        if (playerEmote.id === "noob" || playerEmote.id === "train") replyPool = ["noob", "train", "bring"];
-        else if (playerEmote.id === "hurry") replyPool = ["mercy", "noob", "train"];
+        if (playerEmote.id === "liuqi" || playerEmote.id === "train") replyPool = ["train", "bring"];
+        else if (playerEmote.id === "hurry") replyPool = ["mercy", "train"];
         else if (playerEmote.id === "gg") replyPool = ["oops", "mercy", "train"];
         const pickId = replyPool[Math.floor(Math.random() * replyPool.length)];
         const pickObj = EMOTES.find(e => e.id === pickId);

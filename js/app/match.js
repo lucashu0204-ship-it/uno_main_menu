@@ -123,7 +123,7 @@ export class MatchMixin {
     text2(ctx, W / 2, y1 + 108, big, 84 * s, good ? T.GOLD : T.MUTED, good ? "#3a2a08" : T.INK, "center", TITLE_FONT);
     let sub;
     if (sr.over) sub = champ === 0 ? `恭喜！你拿下整場連續對戰（${sr.wins[0]} 勝）` : `冠軍：${g.nameOf(champ)}（${sr.wins[champ]} 勝・${sr.points[champ]} 分）`;
-    else { const secs = this.nextAt ? Math.max(0, Math.ceil((this.nextAt - now) / 1000)) : 0; sub = `${secs} 秒後自動開始第 ${sr.played + 1} 場`; }
+    else { const secs = this.nextAt ? Math.max(0, Math.ceil((this.nextAt - now) / 1000)) : 0; sub = `${secs} 秒後自動開始第 ${sr.played + 1} 場${g.isHost ? "（可按「馬上開始」）" : "（等房主或倒數結束）"}`; }
     text2(ctx, W / 2, y1 + 176, sub, 21, good ? T.PAPER : T.MUTED, null, "center", UI_FONT, "normal");
 
     const c = { name: x1 + 48, cards: x1 + 268, pts: x1 + 372, dots: x1 + 404 };

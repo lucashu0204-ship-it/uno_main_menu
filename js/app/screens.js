@@ -197,7 +197,8 @@ export class ScreensMixin {
         { cx: W / 2 - 135, cy: H / 2 + 233, w: 230, h: 60, text: "回到房間", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.onlineBackToLobby(); } },
         { cx: W / 2 + 135, cy: H / 2 + 233, w: 230, h: 60, text: "回主畫面", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
       ] : [
-        { cx: W / 2, cy: H / 2 + 233, w: 260, h: 60, text: "離開房間", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+        ...(this.game.isHost ? [{ cx: W / 2 - 145, cy: H / 2 + 233, w: 260, h: 60, text: "馬上開始下一場", style: "solid", color: "#2b6e58", px: 21, cmd: () => { sfx.play("click"); if (this.net) this.net.send({ t: "next" }); } }] : []),
+        { cx: this.game.isHost ? W / 2 + 145 : W / 2, cy: H / 2 + 233, w: 240, h: 60, text: "離開房間", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
       ];
       return;
     }

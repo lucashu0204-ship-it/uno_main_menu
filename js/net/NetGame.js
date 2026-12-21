@@ -42,6 +42,7 @@ export class NetGame extends UNOGame {
     const rd = s.round;
     this.round = rd ? { winner: slotOf(rd.winner), points: rd.points, per: [0, 1, 2, 3].map((l) => (idxOf(l) < 0 ? null : rd.per[idxOf(l)])) } : null;
     this.nextMs = s.nextMs == null ? null : s.nextMs;
+    this.isHost = !!s.isHost;
   }
 
   unoUntil() { return this._unoUntil || 0; }

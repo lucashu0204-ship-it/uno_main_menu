@@ -66,6 +66,22 @@ const mk = (opts = {}, auto = ['A', 'B']) => {
   room.close();
 }
 
+// 2b) 房主可跳過場間倒數，其他人不行
+{
+  const { room, box, last } = mk({ nextGameDelay: 60000 });
+  room.join('A', '甲'); room.join('B', '乙'); room.setSettings('A', { games: 2 }); room.start('A');
+  check(await until(() => room.game?.gameOver && room.series.played === 1 && room.nextTimer), '第 1 場結束後進入倒數');
+  check(last('A', 'state').isHost === true && last('B', 'state').isHost === false, '狀態應告知各自是否為房主');
+  const g1 = room.game;
+  room.skipWait('B');
+  check(last('B', 'error')?.msg.includes('房主') && room.game === g1, '非房主不能跳過倒數');
+  room.skipWait('A');
+  check(room.game !== g1 && !room.game.gameOver && room.series.played === 1, '房主按下後立刻開始第 2 場（不用等 60 秒）');
+  check(await until(() => room.series?.over), '第 2 場照常打完');
+  room.skipWait('A');                                      // 整場已結束：沒有東西可跳過，也不能出錯
+  room.close();
+}
+
 // 3) 單局（預設）：打完就停，不自動續局
 {
   const { room, box } = mk();

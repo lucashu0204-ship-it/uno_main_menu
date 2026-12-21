@@ -18,7 +18,7 @@ export const EMOTES = [
   { id: "mercy", stamp: "汗", text: "手下留情…", bg: "#1c4361", fg: "#f3ead8" },
   { id: "bring", stamp: "燃", text: "放馬過來！", bg: "#9e2520", fg: "#f4d35e" },
   { id: "oops", stamp: "哀", text: "失算了…", bg: "#3c234d", fg: "#f3ead8" },
-  { id: "noob", stamp: "菜", text: "菜", bg: "#141210", fg: "#ff6b6b" },
+  { id: "liuqi", stamp: "柳", text: "柳琪", bg: "#141210", fg: "#ff6b6b" },
   { id: "train", stamp: "練", text: "菜就多練", bg: "#5c1916", fg: "#f4d35e" },
   { id: "nailong", stamp: "龍", text: "我是奶龍", bg: "#f4d35e", fg: "#9e2520" }
 ];

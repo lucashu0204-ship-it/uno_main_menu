@@ -43,6 +43,7 @@ export class RenderMixin {
       return true;
     });
 
+    this.drawTension(now);
     this.drawFx(now);
 
     this.popups = this.popups.filter(p => {
@@ -61,17 +62,27 @@ export class RenderMixin {
 
     if (this.modal) this.renderModal(now);
     this.drawNetBanner(now);
+    this.drawScreenFade(now);
+    this.drawTapFx(now);
     requestAnimationFrame(() => this.loop());
   }
 
   drawButton(b) {
-    if (b.style === "card" && this.pressed && this.pressed.b === b) {                 // 大卡片按鍵：按下時往下沉
-      ctx.save(); ctx.translate(0, Math.max(0, 1 - (performance.now() - this.pressed.t) / 160) * 5);
+    if (b.style === "card" && this.isPressed(b)) {                 // 大卡片按鍵：按下時往下沉並微縮
+      const k = this.pressAmount();
+      ctx.save(); ctx.translate(0, k * 5);
       this.drawButtonBase(b); ctx.restore(); return;
     }
     this.drawButtonBase(b);
     if (b.mark && A.colorblind) drawColorMark(ctx, b.mark, b.cx, b.cy, Math.min(b.w, b.h) * 0.27);   // 選色按鈕加上形狀
   }
+
+  // 這顆按鈕是不是剛被按下（用位置大小比對，所以按下後即使畫面重建了按鈕也看得到回饋）
+  isPressed(b) {
+    const p = this.pressed;
+    return !!(p && p.geo && Math.abs(p.geo.cx - b.cx) < 1 && Math.abs(p.geo.cy - b.cy) < 1 && p.geo.w === b.w && p.geo.h === b.h && this.pressAmount() > 0);
+  }
+  pressAmount() { return this.pressed ? Math.max(0, 1 - (performance.now() - this.pressed.t) / 260) ** 1.5 : 0; }
 
   drawButtonBase(b) {
     if (b.style === "invisible") return;   // 由場景自己畫，只保留點擊區域
@@ -99,8 +110,7 @@ export class RenderMixin {
       }
       return;
     }
-    const pr = this.pressed && this.pressed.b === b ? Math.max(0, 1 - (performance.now() - this.pressed.t) / 160) : 0;
-    drawBtn(ctx, b, pr);
+    drawBtn(ctx, b, this.isPressed(b) ? this.pressAmount() : 0);
   }
 
   renderMenu() {
@@ -137,6 +147,7 @@ export class RenderMixin {
   renderGame(now) {
     const g = this.game;
     drawTable(ctx);
+    this.drawDirectionFlow(now);
     ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
     ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
     text2(ctx, 24, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
@@ -386,7 +397,7 @@ export class RenderMixin {
       const logs = [
         "◆ 多人：斷線重連、連續對戰 1～5 場，並計入戰績",
         "◆ 單機累計賽（100 / 200 / 500 分）與戰績畫面",
-        "◆ +2 / +4 全新演出，疊加時顯示「累計 +N」",
+        "◆ 新演出：+2/+4 抽牌撞擊、迴轉箭頭、變色暈開、UNO 蓋章；按鈕有按下回饋",
         "◆ 困難模式大改版：記牌、鎖色、聯手針對你",
         "◆ 困難模式電腦開局多一張變色牌（和奶龍模式對稱）",
         "◆ 房間設定、色盲輔助、新手教學、UNO 兩秒規則（v4.1）"

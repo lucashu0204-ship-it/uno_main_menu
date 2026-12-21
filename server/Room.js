@@ -162,6 +162,15 @@ export class Room {
     this.nextTimer = this.later(this.nextGameDelay, () => this.startNext());
   }
 
+  // 房主按「馬上開始」：不用等倒數，立刻開下一場（只有房主能按）
+  skipWait(clientId) {
+    if (clientId !== this.hostId) return this.err(clientId, '只有房主可以立刻開始下一場');
+    const sr = this.series;
+    if (!this.game || !this.game.gameOver || !sr || sr.over || !this.nextTimer) return;
+    clearTimeout(this.nextTimer); this.timers.delete(this.nextTimer);
+    this.startNext();
+  }
+
   startNext() {
     const sr = this.series;
     this.nextTimer = null; this.nextAt = 0;
@@ -331,7 +340,7 @@ export class Room {
     const nextMs = this.nextAt ? Math.max(0, this.nextAt - Date.now()) : null;
     const away = this.seats.map((s) => !!(s && s.away));
     this.seats.forEach((s, seat) => s?.clientId && this.send(s.clientId,
-      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs, unoLeft, series: sr, round: g.gameOver ? this.round : null, nextMs, away }));
+      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs, unoLeft, series: sr, round: g.gameOver ? this.round : null, nextMs, away, isHost: s.clientId === this.hostId }));
   }
   err(clientId, msg) { this.send(clientId, { t: 'error', msg }); }
   later(ms, fn) { const h = setTimeout(() => { this.timers.delete(h); fn(); }, ms); this.timers.add(h); return h; }

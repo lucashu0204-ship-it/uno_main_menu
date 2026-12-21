@@ -1,9 +1,10 @@
 // 動畫與特效：出牌/抽牌動畫、彈出文字、彩帶
 import { sfx } from '../audio/sfx.js';
-import { COLOR_HEX, CONF_COLORS, DRAGON_GOLD, H, ZH_COLOR } from '../config/constants.js';
+import { COLOR_HEX, CONF_COLORS, DRAGON_GOLD, H, TITLE_FONT, ZH_COLOR } from '../config/constants.js';
 import { W, getDiscC, getDrawC, getOppPos } from '../config/layout.js';
 import { T } from '../config/theme.js';
 import { ctx } from '../core/canvas.js';
+import { rrect, text2 } from '../render/primitives.js';
 import { easeOutCubic, hexToRgb } from '../utils/math.js';
 
 const fxRgba = (hex, a) => { const [r, g, b] = hexToRgb(hex); return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a))})`; };
@@ -29,6 +30,7 @@ export class EffectsMixin {
         done: () => {
           this.holdTop = false; this.ovColor = null;
           this.triggerSpecialPopup(act.card, act);
+          this.afterPlayFx(act);
           if (act.dragonBlock) this.triggerDragonBlock(act.dragonBlock);
           done();
         }
@@ -77,10 +79,81 @@ export class EffectsMixin {
     const v = card.value;
     if ((v === "+2" || v === "Wild+4") && act && !act.dragonBlock && this.triggerAttackFx(card, act)) return;
     if (v === "Skip") this.addPopup("跳過！", T.GOLD);
-    else if (v === "Reverse") this.addPopup("迴轉！", T.GOLD);
+    else if (v === "Reverse") { this.addPopup("迴轉！", T.GOLD); this.triggerReverseFx(); }
     else if (v === "+2") this.addPopup("+2", COLOR_HEX[card.color], 80);
     else if (v === "Wild+4") this.addPopup("+4", T.PAPER, 80);
-    else if (v === "Wild") this.addPopup(`變成${ZH_COLOR[this.game.currentColor]}色`, COLOR_HEX[this.game.currentColor]);
+    else if (v === "Wild") { this.addPopup(`變成${ZH_COLOR[this.game.currentColor]}色`, COLOR_HEX[this.game.currentColor]); this.triggerWildFx(); }
+  }
+
+  // 出牌後的氣氛：有人剩 2 / 1 張時心跳；AI 喊 UNO 時蓋章
+  afterPlayFx(act) {
+    const g = this.game;
+    if (!g || g.gameOver || g.difficulty === "tutorial" || !g.hands[act.player]) return;
+    const n = g.hands[act.player].length;
+    if (n === 1 && act.player !== 0 && g.unoPending !== act.player) this.triggerUnoFx(act.player);
+    else if (n === 1 || n === 2) sfx.play("heart");
+  }
+
+  // 迴轉：兩道箭頭沿桌面繞一圈，方向就是新的出牌方向
+  triggerReverseFx() {
+    const g = this.game;
+    if (!g) return;
+    sfx.play("rev");
+    if (!this.fx) this.fx = [];
+    this.fx.push({ kind: "rev", t0: performance.now(), dur: 950, at: getDiscC(), dir: g.direction === 1 ? 1 : -1 });
+  }
+
+  // 變色牌：新顏色從棄牌堆往外暈開（+4 也會指定顏色，所以一起用）
+  triggerWildFx(withSound = true) {
+    const g = this.game, col = g && COLOR_HEX[g.currentColor];
+    if (!col) return;
+    if (withSound) sfx.play("wild");
+    if (!this.fx) this.fx = [];
+    this.fx.push({ kind: "bloom", t0: performance.now(), dur: 1000, at: getDiscC(), col });
+  }
+
+  // UNO！：時間短暫定格（畫面變暗）、蓋上大印章、放射線
+  triggerUnoFx(seat) {
+    sfx.play("uno");
+    if (!this.fx) this.fx = [];
+    this.fx.push({ kind: "uno", t0: performance.now(), dur: 1100, at: seat === 0 ? [W / 2, 452] : getOppPos()[seat], seat });
+  }
+
+  // 桌邊的方向指示：金色小箭頭沿著牌桌緩緩流動
+  drawDirectionFlow(now) {
+    const g = this.game;
+    if (!g || g.gameOver) return;
+    const dir = g.direction === 1 ? 1 : -1;
+    const dt = this.flowT ? Math.min(60, now - this.flowT) : 0;
+    this.flowT = now;
+    this.flowA = (this.flowA || 0) + (fxReducedMotion() ? 0 : dt * 0.00014) * dir;
+    const cx = W / 2, cy = 335, rx = 468, ry = 188, n = 14;
+    ctx.save();
+    ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 4; ctx.strokeStyle = fxRgba(T.GOLD, 0.2);
+    for (let i = 0; i < n; i++) {
+      const a = this.flowA + (i * Math.PI * 2) / n, px = cx + rx * Math.cos(a), py = cy + ry * Math.sin(a);
+      let tx = -rx * Math.sin(a) * dir, ty = ry * Math.cos(a) * dir; const tl = Math.hypot(tx, ty); tx /= tl; ty /= tl;
+      const nx = ty, ny = -tx;
+      ctx.beginPath();
+      ctx.moveTo(px - tx * 11 + nx * 10, py - ty * 11 + ny * 10); ctx.lineTo(px + tx * 7, py + ty * 7); ctx.lineTo(px - tx * 11 - nx * 10, py - ty * 11 - ny * 10);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 有人只剩 1～2 張：畫面邊緣泛紅並隨心跳脈動
+  drawTension(now) {
+    const g = this.game;
+    if (!g || this.screen !== "game" || g.gameOver || g.difficulty === "tutorial") return;
+    let min = 99;
+    for (let p = 0; p < 4; p++) { if (g.absent && g.absent[p]) continue; if (g.hands[p]) min = Math.min(min, g.hands[p].length); }
+    if (min > 2 || min < 1) return;
+    const lvl = min === 1 ? 1 : 0.5, pulse = fxReducedMotion() ? 0.7 : 0.55 + 0.45 * Math.sin(now / (min === 1 ? 230 : 340));
+    ctx.save();
+    const gr = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.6);
+    gr.addColorStop(0, "rgba(215,45,35,0)"); gr.addColorStop(1, `rgba(215,45,35,${0.5 * lvl * pulse})`);
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
   }
 
   // ---- +2 / +4 特效 ----
@@ -99,6 +172,7 @@ export class EffectsMixin {
     sfx.play(plus4 ? "atk4" : "atk2");
     const pos = victim === 0 ? [W / 2, 410] : [to[0], victim === 2 ? 232 : 214];
     this.addPopup(plus4 ? "+4" : "+2", plus4 ? T.GOLD : COLOR_HEX[card.color], plus4 ? 104 : 88, { dur: plus4 ? 1250 : 1000, pos, sub: total > own ? `累計 +${total}` : null });
+    if (plus4) this.triggerWildFx(false);
     return true;
   }
 
@@ -144,6 +218,40 @@ export class EffectsMixin {
     return [Math.sin(now * 0.12) * a, Math.cos(now * 0.1) * a * 0.5];
   }
 
+  // 點擊回饋（畫在最上層）：點擊處擴散的圓形漣漪。即使按下後畫面立刻切換也看得到
+  drawTapFx(now) {
+    if (!this.tapFx || this.tapFx.length === 0) return;
+    this.tapFx = this.tapFx.filter((e) => {
+      const t = (now - e.t0) / 520;
+      if (t >= 1) return false;
+      const r = 12 + 66 * easeOutCubic(t), a = 1 - t;
+      ctx.save();
+      ctx.fillStyle = fxRgba("#f4d35e", 0.28 * a); ctx.beginPath(); ctx.arc(e.x, e.y, r * 0.72, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = fxRgba("#f4d35e", 0.85 * a); ctx.lineWidth = 3.5 * (1 - t) + 1; ctx.beginPath(); ctx.arc(e.x, e.y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      return true;
+    });
+  }
+
+  // 切換畫面（或開新的一局）時，整個畫面從暗處淡入
+  drawScreenFade(now) {
+    const key = this.screen + "|" + (this.screen === "game" ? this.gameKey() : "");
+    if (key !== this.fadeKey) { this.fadeKey = key; this.fadeT0 = now; }
+    const a = this.fadeAlpha(now);
+    if (a <= 0) return;
+    ctx.save(); ctx.fillStyle = `rgba(10,8,7,${a})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  gameKey() {
+    if (!this.game) return "";
+    if (!this.game.__fadeId) this.game.__fadeId = (this.fadeSeq = (this.fadeSeq || 0) + 1);
+    return String(this.game.__fadeId);
+  }
+  fadeAlpha(now) {
+    if (this.fadeT0 == null) return 0;
+    const t = (now - this.fadeT0) / 320;
+    return t >= 1 ? 0 : 0.92 * Math.pow(1 - t, 1.6);
+  }
+
   drawFx(now) {
     if (!this.fx || this.fx.length === 0) return;
     const spawn = [];
@@ -176,6 +284,39 @@ export class EffectsMixin {
         ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(e.at[0], e.at[1], r, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = fxRgba(e.col, a * 0.8); ctx.lineWidth = 2 + 3 * (1 - t);
         ctx.beginPath(); ctx.arc(e.at[0], e.at[1], r * 0.82, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (e.kind === "rev") {
+        const k = easeOutCubic(t), R = 74 + 86 * k, a = 1 - t * t, sweep = Math.PI * 0.62;
+        ctx.save(); ctx.lineCap = "round";
+        for (const off of [0, Math.PI]) {
+          const a1 = off + e.dir * k * Math.PI * 1.4, a0 = a1 - e.dir * sweep;
+          ctx.strokeStyle = fxRgba("#f4d35e", 0.95 * a); ctx.lineWidth = 3 + 8 * (1 - t);
+          ctx.beginPath(); ctx.arc(e.at[0], e.at[1], R, a0, a1, e.dir < 0); ctx.stroke();
+          const tipX = e.at[0] + R * Math.cos(a1), tipY = e.at[1] + R * Math.sin(a1), tx = -Math.sin(a1) * e.dir, ty = Math.cos(a1) * e.dir, nx = Math.cos(a1), ny = Math.sin(a1);
+          ctx.fillStyle = fxRgba("#f4d35e", 0.95 * a); ctx.beginPath();
+          ctx.moveTo(tipX + tx * 20, tipY + ty * 20); ctx.lineTo(tipX + nx * 14, tipY + ny * 14); ctx.lineTo(tipX - nx * 14, tipY - ny * 14); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+      } else if (e.kind === "bloom") {
+        const k = easeOutCubic(t), r = 50 + W * 0.42 * k, a = Math.pow(1 - t, 1.2);
+        ctx.save();
+        const gr = ctx.createRadialGradient(e.at[0], e.at[1], 0, e.at[0], e.at[1], r);
+        gr.addColorStop(0, fxRgba(e.col, 0.85 * a)); gr.addColorStop(0.55, fxRgba(e.col, 0.5 * a)); gr.addColorStop(1, fxRgba(e.col, 0));
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(e.at[0], e.at[1], r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = fxRgba(e.col, 0.9 * a); ctx.lineWidth = 5 * (1 - t) + 1; ctx.beginPath(); ctx.arc(e.at[0], e.at[1], r * 0.62, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (e.kind === "uno") {
+        const k = Math.min(t / 0.2, 1), sc = 1 + (1 - easeOutCubic(k)) * 1.6, a = t < 0.72 ? 1 : 1 - (t - 0.72) / 0.28;
+        ctx.save();
+        if (!fxReducedMotion() && t < 0.5) { ctx.fillStyle = `rgba(8,7,6,${0.4 * Math.sin(Math.PI * t / 0.5)})`; ctx.fillRect(0, 0, W, H); }   // 時間定格：短暫變暗
+        ctx.strokeStyle = fxRgba("#f4d35e", 0.6 * (1 - Math.min(t / 0.5, 1))); ctx.lineWidth = 3;
+        for (let i = 0; i < 14; i++) {                                                                                                     // 放射線
+          const ang = (i / 14) * Math.PI * 2, r0 = 70 + 60 * easeOutCubic(Math.min(t / 0.5, 1)), r1 = r0 + 60;
+          ctx.beginPath(); ctx.moveTo(e.at[0] + Math.cos(ang) * r0, e.at[1] + Math.sin(ang) * r0); ctx.lineTo(e.at[0] + Math.cos(ang) * r1, e.at[1] + Math.sin(ang) * r1); ctx.stroke();
+        }
+        ctx.globalAlpha = a; ctx.translate(e.at[0], e.at[1]); ctx.rotate(-0.12); ctx.scale(sc, sc);
+        rrect(ctx, -112, -44, 112, 44, 14, T.SHU, T.GOLD, 5);
+        text2(ctx, 0, 2, "UNO!", 66, "#fff4d6", "#3b0a10", "center", TITLE_FONT);
         ctx.restore();
       } else if (e.kind === "dim" && !fxReducedMotion()) {
         const a = Math.pow(Math.sin(Math.PI * t), 0.7);

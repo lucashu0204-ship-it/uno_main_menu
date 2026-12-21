@@ -64,10 +64,11 @@ export function drawBtn(ctx, b, press = 0) {
     rrect(ctx, x1 - 7, top - 7 + sink, x2 + 7, bot + 7 + sink, r + 6, null, `rgba(244,211,94,${0.35 + 0.55 * k})`, 5);
   }
   const cy = b.cy + sink;
-  if (!b.text) return;
-  if (b.icon) {
-    const s = g.px * 0.5, tw = estW(b.text, g.px), gap = g.px * 0.45, total = s * 2 + gap + tw, sx = b.cx - total / 2;
-    drawIcon(ctx, b.icon, sx + s, cy, s, fg);
-    text2(ctx, sx + s * 2 + gap + tw / 2, cy, b.text, g.px, fg, null);
-  } else text2(ctx, b.cx, cy, b.text, g.px, fg, null);
+  if (b.text) {
+    if (b.icon) {
+      const s = g.px * 0.5, tw = estW(b.text, g.px), gap = g.px * 0.45, total = s * 2 + gap + tw, sx = b.cx - total / 2;
+      drawIcon(ctx, b.icon, sx + s, cy, s, fg);
+      text2(ctx, sx + s * 2 + gap + tw / 2, cy, b.text, g.px, fg, null);
+    } else text2(ctx, b.cx, cy, b.text, g.px, fg, null);
+  }
 }
