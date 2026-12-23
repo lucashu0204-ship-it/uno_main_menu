@@ -13,6 +13,7 @@ import { ctx } from '../core/canvas.js';
 import { rrect, text2 } from '../render/primitives.js';
 import { UI_FONT } from '../config/constants.js';
 import { recordMatch, recordRound } from '../config/stats.js';
+import { RULE_LIST } from '../config/rules.js';
 
 const SESSION_KEY = 'uno_session';
 const RECONNECT_MAX = 14;                       // 約 45 秒內持續嘗試重連
@@ -119,7 +120,7 @@ export class OnlineMixin {
 
   leaveOnline() {
     const net = this.net;
-    this.stopReconnect(); this.session = null; this.clearSession();
+    this.stopReconnect(); this.session = null; this.clearSession(); this.rulesOpen = false;
     this.net = null; this.online = false; this.lobby = null; this.roomCode = '';
     this.connecting = false; this.resultShown = false; this.autoSort = false; this.seatT = {}; this.toast = null;
     if (net) { net.send({ t: 'leave' }); net.close(); }
@@ -243,6 +244,8 @@ export class OnlineMixin {
       this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, hint: '至少需要 2 位玩家，或開啟「電腦補位」', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
     }
     this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
+    this.ovBtns.push({ cx: W - 130, cy: 62, w: 196, h: 54, text: '進階選項', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.rulesOpen = true; this.showLobby(); } });
+    if (this.rulesOpen) this.buildRuleBtns(host, st.rules || {});
   }
 
   // 複製：誠實回報結果；自動複製失敗時改開「可選取代碼」的視窗
@@ -283,12 +286,13 @@ export class OnlineMixin {
     this.nextAt = s.nextMs != null ? performance.now() + s.nextMs : 0;
     const myDraw = !fresh && s.seq !== this.lastSeq && s.lastAction && s.lastAction.kind === 'draw' && s.lastAction.player === s.seat;
     if (this.autoSort && !myDraw) g.sortHand(0);   // 自己抽牌：等動畫播完再理牌
-    if (!fresh && this.modal === 'color' && handKey() !== keyBefore) { this.modal = null; this.ovBtns = []; this.selectedIdx = null; }   // 選色時手牌被改動 → 取消，避免選到錯的牌
+    if (!fresh && this.modal === 'color' && handKey() !== keyBefore) { this.modal = null; this.ovBtns = []; this.selectedIdx = null; }
+    if (!fresh && this.modal === 'swap' && handKey() !== keyBefore) { this.modal = null; this.ovBtns = []; this.selectedIdx = null; }   // 選色時手牌被改動 → 取消，避免選到錯的牌
     this.turnDeadline = !s.gameOver && g.currentPlayer === 0 && s.turnMs != null ? performance.now() + s.turnMs : 0;
     if (fresh) {
       this.clearGameTimers();
       this.game = g; this.screen = 'game'; this.modal = null; this.busy = false;
-      this.selectedIdx = null; this.anims = []; this.popups = []; this.parts = []; this.ovBtns = [];
+      this.selectedIdx = null; this.anims = []; this.popups = []; this.parts = []; this.ovBtns = []; this.rulesOpen = false;
       this.holdTop = false; this.ovColor = null; this.ovHide = null; this.pendingStart = null;
       this.emoteMenuOpen = false; this.emotes = []; this.resultShown = false; this.autoSort = false;
       this.lastSeq = s.seq; this.lastEv = s.ev ? s.ev.id : 0;
@@ -301,7 +305,7 @@ export class OnlineMixin {
     }
     if (g.gameOver && !this.resultShown) {
       this.resultShown = true; this.busy = true; this.turnDeadline = 0;
-      this.aiTimer = setTimeout(() => this.showResult(), 750);   // 等最後一張牌的動畫播完
+      this.aiTimer = setTimeout(() => this.showResult(), 750 * this.pace());   // 等最後一張牌的動畫播完
     }
   }
 
@@ -322,7 +326,7 @@ export class OnlineMixin {
     else if (ev.type === 'penalty') { sfx.play('error'); this.addPopup(me ? '忘喊 UNO！' : `${g.nameOf(who)} 忘喊 UNO`, T.SHU, 60); }
   }
 
-  onlinePlay(idx, color) {
+  onlinePlay(idx, color, target = null, jump = false) {
     // 本機手牌可能已「理牌」，順序和伺服器不同：用牌面找出伺服器端的索引再送出
     const g = this.game, card = g.hands[0][idx];
     const sIdx = card ? g.serverHand.findIndex((c) => c.color === card.color && c.value === card.value) : -1;
@@ -330,7 +334,8 @@ export class OnlineMixin {
     const pos = this.handPos[idx] || [W / 2 - CW / 2, 540];
     this.pendingStart = [pos[0] + CW / 2, pos[1] + CH / 2];   // 動畫從被點的那張牌飛出
     this.selectedIdx = null;
-    if (this.net) this.net.send({ t: 'play', idx: sIdx, color });
+    const serverTarget = target == null ? null : g.serverIdx(target);       // 畫面位置 → 伺服器座位
+    if (this.net) this.net.send(jump ? { t: 'jump', idx: sIdx, target: serverTarget } : { t: 'play', idx: sIdx, color, target: serverTarget });
   }
 
   // 結算畫面「回到房間」：回到大廳等房主再開一局
@@ -342,6 +347,15 @@ export class OnlineMixin {
     this.resultShown = false; this.autoSort = false; this.turnDeadline = 0;
     this.buildModeButtons();
     this.net.send({ t: 'back' });
+  }
+
+  // 大廳「進階選項」：房規開關（只有房主能改，其他人只能看）
+  buildRuleBtns(host, rules) {
+    const on = (k) => (k === 'stack' ? rules[k] !== false : !!rules[k]);
+    this.ovBtns = [
+      ...RULE_LIST.map((r, i) => ({ cx: W / 2 + (i % 2 ? 275 : -275), cy: 156 + Math.floor(i / 2) * 104, w: 480, h: 54, text: `${r.label}：${on(r.key) ? '開' : '關'}`, style: on(r.key) ? 'solid' : 'ghost', color: '#2b6e58', px: 21, disabled: !host, hint: '只有房主可以調整', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'settings', rules: { [r.key]: !on(r.key) } }); } })),
+      { cx: W / 2, cy: 600, w: 220, h: 56, text: '完成', style: 'solid', color: T.SHU, px: 23, cmd: () => { sfx.play('click'); this.rulesOpen = false; this.showLobby(); } }
+    ];
   }
 
   onNetClose() {

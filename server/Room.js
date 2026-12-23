@@ -1,7 +1,8 @@
 // 一個房間 = 可連續多局的 UNO（打完可「回到房間」再戰）。與網路層無關：用 send(clientId, msg) 回傳訊息，方便測試。
-import { UNOGame, UNO_GRACE_MS } from '../js/game/UNOGame.js';
+import { DEFAULT_RULES, UNOGame, UNO_GRACE_MS } from '../js/game/UNOGame.js';
 import { snapshotFor } from '../js/game/view.js';
 import { scoreRound } from '../js/game/scoring.js';
+import { ruleSummary } from '../js/config/rules.js';
 
 const COLORS = ['red', 'yellow', 'green', 'blue'];
 const BOT_DELAY = 900;               // 電腦出牌間隔（毫秒）
@@ -15,11 +16,11 @@ const NEXT_GAME_DELAY = 8000;        // 連續對戰：一場結束後幾毫秒�
 const newToken = () => Array.from({ length: 12 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
 
 export class Room {
-  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT, botReact = null, awayGrace = AWAY_GRACE, emptyClose = EMPTY_CLOSE, nextGameDelay = NEXT_GAME_DELAY } = {}) {
+  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT, botReact = null, awayGrace = AWAY_GRACE, emptyClose = EMPTY_CLOSE, nextGameDelay = NEXT_GAME_DELAY, jumpDelay = 1100 } = {}) {
     this.code = code; this.send = send;
     this.botDelay = botDelay; this.unoGrace = unoGrace; this.botReact = botReact;
-    this.awayGrace = awayGrace; this.emptyClose = emptyClose; this.nextGameDelay = nextGameDelay;
-    this.settings = { turnLimit, fillBots: true, games: 1 };   // 房主可調：回合秒數（0 = 不限）、是否補電腦、連續幾場（1～5）
+    this.awayGrace = awayGrace; this.emptyClose = emptyClose; this.nextGameDelay = nextGameDelay; this.jumpDelay = jumpDelay; this.jumpTop = null;
+    this.settings = { turnLimit, fillBots: true, games: 1, rules: { ...DEFAULT_RULES } };   // 房主可調：回合秒數（0 = 不限）、是否補電腦、連續幾場（1～5）
     this.seats = Array.from({ length: 4 }, () => null); // { name, clientId, bot }
     this.hostId = null; this.game = null; this.timers = new Set();
     this.seq = 0; this.lastSeen = null; this.evId = 0; this.ev = null;
@@ -128,12 +129,13 @@ export class Room {
     if (this.seats.length < 2) { this.seats = this.seats.concat(Array(4 - this.seats.length).fill(null)); return this.err(clientId, '至少需要 2 位玩家，或開啟「電腦補位」'); }
     this.seats.forEach((s) => { if (s && s.awayTimer) { clearTimeout(s.awayTimer); this.timers.delete(s.awayTimer); s.awayTimer = null; } });   // 開局後座位保留到重連為止
     const humans = this.seats.flatMap((s, i) => (s.bot || s.away ? [] : [i]));                 // 離線者先由電腦代打，重連後再換回真人
-    this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name) });
+    this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name), rules: { ...this.settings.rules } });
     this.game.unoGraceMs = this.unoGrace;                              // 規則層與房間用同一個緩衝時間
     this.seq = 0; this.lastSeen = null; this.ev = null; this.timeouts = [0, 0, 0, 0];
     this.series = { total: this.settings.games, played: 0, wins: this.seats.map(() => 0), points: this.seats.map(() => 0), over: false, champion: -1 };
     this.round = null; this.clearSeriesTimers();
     this.game.start();
+    if (ruleSummary(this.settings.rules)) this.game.message = `遊戲開始！房規：${ruleSummary(this.settings.rules)}`;
     this.advance();
   }
 
@@ -158,8 +160,9 @@ export class Room {
       }
     }
     if (!sr || sr.over) { this.idleTimer = this.later(IDLE_AFTER_END, () => this.close()); return; }
-    this.nextAt = Date.now() + this.nextGameDelay;
-    this.nextTimer = this.later(this.nextGameDelay, () => this.startNext());
+    const wait = Math.round(this.nextGameDelay * (this.settings.rules.fast ? 0.5 : 1));
+    this.nextAt = Date.now() + wait;
+    this.nextTimer = this.later(wait, () => this.startNext());
   }
 
   // 房主按「馬上開始」：不用等倒數，立刻開下一場（只有房主能按）
@@ -177,11 +180,12 @@ export class Room {
     if (!this.game || !this.game.gameOver || !sr || sr.over || this.closed) return;
     if (!this.seats.some((s) => s && s.clientId)) return this.afterEmpty();
     const humans = this.seats.flatMap((s, i) => (s && !s.bot && !s.away && s.clientId ? [i] : []));
-    this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name) });
+    this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name), rules: { ...this.settings.rules } });
     this.game.unoGraceMs = this.unoGrace;
     this.lastSeen = null; this.ev = null; this.round = null;
     this.seats.forEach((s, i) => { if (s && !s.bot) this.timeouts[i] = 0; });
     this.game.start();
+    if (ruleSummary(this.settings.rules)) this.game.message = `遊戲開始！房規：${ruleSummary(this.settings.rules)}`;
     this.advance();
   }
 
@@ -204,12 +208,18 @@ export class Room {
   }
 
   // ---- 玩家指令 ----
-  play(clientId, idx, color) {
+  play(clientId, idx, color, target) {
     const g = this.checkTurn(clientId); if (!g) return;
     const seat = this.seatOf(clientId), card = g.hands[seat][idx];
     if (!card) return this.err(clientId, '無效的牌');
     if (card.isWild() && !COLORS.includes(color)) return this.err(clientId, '請指定顏色');
-    if (!g.playCard(seat, idx, card.isWild() ? color : null)) return this.advance();
+    if (!g.playCard(seat, idx, card.isWild() ? color : null, target)) return this.advance();
+    this.afterPlay(seat);
+  }
+
+  // 出牌（含搶出）之後的共同處理
+  afterPlay(seat) {
+    const g = this.game;
     this.timeouts[seat] = 0;
     if (!g.gameOver && g.hands[seat].length === 1) {
       g.unoPending = seat; g.unoSince = Date.now();
@@ -217,6 +227,33 @@ export class Room {
     }
     this.advance();
   }
+
+  // 搶出：不用等輪到自己；先送到伺服器的人搶到
+  jump(clientId, idx, target) {
+    const g = this.game, seat = this.seatOf(clientId);
+    if (!g || g.gameOver || seat < 0 || !g.humans.has(seat)) return;
+    if (!g.jumpIn(seat, idx, target)) return this.err(clientId, '慢了一步，搶不到了');
+    this.afterPlay(seat);
+  }
+
+  // 電腦也會搶出，但故意慢一點，讓真人有機會先搶
+  scheduleBotJump() {
+    const g = this.game;
+    if (!g || !g.rules.jumpIn || g.gameOver) return;
+    const top = g.topCard();
+    if (this.jumpTop === top) return;
+    this.jumpTop = top;
+    for (let seat = 0; seat < this.seats.length; seat++) {
+      if (g.isHuman(seat) || seat === g.currentPlayer || !g.hands[seat].some((c) => g.canJumpIn(seat, c)) || Math.random() > 0.6) continue;
+      this.later(this.jumpDelay + Math.random() * this.jumpDelay, () => {
+        if (g !== this.game || g.gameOver || g.topCard() !== top || g.isHuman(seat)) return;
+        const i = g.hands[seat].findIndex((c) => g.canJumpIn(seat, c));
+        if (i >= 0 && g.jumpIn(seat, i)) this.afterPlay(seat);
+      });
+      break;
+    }
+  }
+
 
   draw(clientId) {
     const g = this.checkTurn(clientId); if (!g) return;
@@ -282,9 +319,10 @@ export class Room {
     if (g.gameOver) this.onGameOver();
     this.broadcastState();
     if (g.gameOver) return;
+    this.scheduleBotJump();
     if (!g.isHuman(g.currentPlayer)) {
       const seat = g.currentPlayer;
-      this.later(this.botDelay, () => {
+      this.later(this.botDelay * (g.rules.fast ? 0.45 : 1), () => {
         if (g.gameOver || g.currentPlayer !== seat || g.isHuman(seat)) return;
         g.aiPlay(seat);
         this.advance();
@@ -299,7 +337,11 @@ export class Room {
     if (++this.timeouts[seat] >= MAX_TIMEOUTS) {        // 連續超時：電腦接手（人仍可觀戰）
       this.seats[seat].bot = true; g.humans.delete(seat);
       g.message = `${name} 連續超時，由電腦接手`;
-    } else { g.playerDraw(seat); g.message = `${name} 超時，自動抽牌`; }
+    } else {
+      g.playerDraw(seat);
+      if (g.currentPlayer === seat && g.drawnCard) g.playerDraw(seat);       // 超時：抽到能出的牌也視為不出
+      g.message = `${name} 超時，自動抽牌`;
+    }
     this.advance();
   }
 
@@ -311,6 +353,11 @@ export class Room {
     if ([0, 15000, 30000, 60000].includes(m.turnLimit)) this.settings.turnLimit = m.turnLimit;
     if (typeof m.fillBots === 'boolean') this.settings.fillBots = m.fillBots;
     if ([1, 2, 3, 4, 5].includes(m.games)) this.settings.games = m.games;
+    if (m.rules && typeof m.rules === 'object') {                        // 進階選項（房規）：只接受認得的開關
+      const next = { ...this.settings.rules };
+      for (const k of Object.keys(DEFAULT_RULES)) if (typeof m.rules[k] === 'boolean') next[k] = m.rules[k];
+      this.settings.rules = next;
+    }
     if (this.game) return;                         // 結束畫面：等回到房間後再廣播
     this.broadcastLobby();
   }

@@ -33,8 +33,19 @@ for (let n = 0; n < GAMES; n++) {
 }
 check(done === GAMES, `應全部打完（${done}/${GAMES}）`);
 
-// 3) 難度：亂出牌的模擬玩家在 4 人局本來約 25% 勝率；困難模式應該壓到 15% 以下（實測約 8%）
+// 3) 難度：4 人局公平勝率是 25%；困難模式要比它難，但不能難到打不贏（實測約 20%）
 const rate = wins / GAMES;
-check(rate < 0.15, `模擬玩家勝率應低於 15%，實際 ${(rate * 100).toFixed(1)}%`);
+check(rate < 0.24 && rate > 0.14, `模擬玩家勝率應在 14%～24%，實際 ${(rate * 100).toFixed(1)}%`);
+// 4) 電腦抽完牌要下一輪才能出：抽牌的那一手不會同時出牌
+{
+  const g = new UNOGame(4, 'hard'); g.start(); const { Card } = await import('../js/game/Card.js');
+  for (const d of ['easy', 'normal', 'hard']) {
+    g.difficulty = d; g.currentPlayer = 1; g.gameOver = false; g.pendingDraw = 0; g.mustDraw = false;
+    g.discardPile.push(new Card('red', '5')); g.currentColor = 'red';
+    g.hands[1] = [new Card('blue', '3'), new Card('blue', '4')]; g.drawPile.push(new Card('red', '9'));
+    g.aiPlay(1);
+    check(g.hands[1].length === 3 && g.lastAction.kind === 'draw' && g.currentPlayer !== 1, `${d}：電腦抽到能出的牌也要下一輪才出`);
+  }
+}
 console.log(`hard-ai: 模擬玩家勝率 ${(rate * 100).toFixed(1)}%`);
 console.log(`hard-ai test ${fails ? 'FAILED' : 'OK'}`); process.exit(fails ? 1 : 0);

@@ -1,4 +1,5 @@
 // 多人連線畫面：連線選單、大廳、連線提示、結算排名、玩家頭像（印章風）
+import { RULE_LIST, ruleSummary } from '../config/rules.js';
 import { TITLE_FONT, UI_FONT } from '../config/constants.js';
 import { H } from '../config/constants.js';
 import { W } from '../config/layout.js';
@@ -103,6 +104,11 @@ export function drawOnlineMenu(ctx, app, now) {
 
 export function drawLobby(ctx, app, now) {
   backdrop(ctx, now);
+  if (app.rulesOpen) {                                              // 進階選項（房規）面板
+    text2(ctx, W / 2, 74, '進階選項', 34, T.GOLD, null, 'center', UI_FONT, 'bold');
+    RULE_LIST.forEach((r, i) => text2(ctx, W / 2 + (i % 2 ? 275 : -275), 156 + Math.floor(i / 2) * 104 + 46, r.desc, 16, T.MUTED, null, 'center', UI_FONT, 'normal'));
+    return;
+  }
   const lobby = app.lobby || [];
   // 房間代碼牌
   text2(ctx, W / 2, 46, '房間代碼', 16, T.MUTED, null, 'center', UI_FONT, 'normal');
@@ -155,7 +161,7 @@ export function drawLobby(ctx, app, now) {
     }
     ctx.restore();
   }
-  if (!host) text2(ctx, W / 2, 536, `房主設定：回合 ${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}　·　電腦補位 ${st.fillBots ? '開' : '關'}　·　連續對戰 ${st.games || 1} 場`, 17, T.PAPER, null, 'center', UI_FONT, 'normal');
+  if (!host) text2(ctx, W / 2, 536, `房主設定：回合 ${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}　·　電腦補位 ${st.fillBots ? '開' : '關'}　·　連續對戰 ${st.games || 1} 場${ruleSummary(st.rules) ? '　·　房規：' + (ruleSummary(st.rules).split('、').length > 3 ? ruleSummary(st.rules).split('、').length + ' 項（見進階選項）' : ruleSummary(st.rules)) : ''}`, 17, T.PAPER, null, 'center', UI_FONT, 'normal');
   const hint = host ? (st.fillBots ? '沒坐滿的位置由電腦補上' : '不補電腦，至少 2 位玩家才能開始') : `等待房主開始遊戲${dots(now)}`;
   text2(ctx, W / 2, 598, `已加入 ${humans} / 4 位玩家　·　${hint}`, 16, T.GOLD, null, 'center', UI_FONT, 'normal');
   if (app.netNotice) text2(ctx, W / 2, 626, app.netNotice, 16, '#f4acb7', null, 'center', UI_FONT, 'normal');

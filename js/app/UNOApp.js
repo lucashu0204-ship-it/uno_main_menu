@@ -10,6 +10,8 @@ import { RenderMixin } from './render.js';
 import { OnlineMixin } from './online.js';
 import { TutorialMixin } from './tutorial.js';
 import { MatchMixin } from './match.js';
+import { loadSoloRules } from '../config/rules.js';
+import { RulesMixin } from './soloRules.js';
 export class UNOApp {
   constructor() {
     this.themeName = "朱漆茶室";
@@ -45,6 +47,7 @@ export class UNOApp {
     this.emoteCdUntil = 0;
     this.initMatch();
     this.initNet();
+    this.soloRules = loadSoloRules();
     this.showMainMenu();
     this.openChangelog();
     requestAnimationFrame(() => this.loop());
@@ -70,6 +73,9 @@ export class UNOApp {
     else if (this.modal === "result") this.buildResultBtns();
     else if (this.modal === "difficulty") this.showDifficultySelect();
     else if (this.modal === "stats") this.openStats();
+    else if (this.modal === "swap") { this.modal = null; this.ovBtns = []; }
+    else if (this.modal === "solorules") this.openSoloRules();
+    else if (this.modal === "tracks") this.openTracks();
     else if (this.modal === "online") this.showOnlineMenu();
     else if (this.modal === "lobby") this.showLobby();
     else if (this.modal === "netinfo") this.showNetInfo(this.netNotice);
@@ -78,6 +84,7 @@ export class UNOApp {
   clearGameTimers() {
     if (this.unoTimer) { clearTimeout(this.unoTimer); this.unoTimer = null; }
     if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
     if (this.turnTimer) { clearTimeout(this.turnTimer); this.turnTimer = null; }
     this.turnDeadline = 0;
   }
@@ -120,4 +127,4 @@ export class UNOApp {
   }
 }
 
-applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin);
+applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin);

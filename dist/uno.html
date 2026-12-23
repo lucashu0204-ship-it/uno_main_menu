@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-title" content="UNO 和風">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <title>UNO 和風版 v4.2.0</title>
+  <title>UNO 和風版 v4.3.0</title>
   <style>
 * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 html, body { position: fixed; inset: 0; width: 100%; height: 100%; background: #101814; overflow: hidden; display: flex; align-items: center; justify-content: center; font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK TC", "Microsoft JhengHei", serif; touch-action: none; }
@@ -238,14 +238,14 @@ function createDeck() {
 
 // ===== js/config/hard.js =====
 // 困難模式調校參數（想調整難度只要改這裡）
-// 電腦聯手針對真人；另外和「奶龍模式」對稱，困難模式電腦的運氣也比較好（開局多一張變色牌、被迫抽牌時較容易抽到能出的牌）
+// 4.3 調降：玩家回報太難。電腦不再開局多拿變色牌、抽牌沒有運氣加成、抽完牌要下一輪才能出
 const HARD = {
-  human: 1.8,          // 電腦對真人的針對程度（越高越優先打真人）
-  mate: 0.5,           // 電腦對其他電腦的針對程度
+  human: 1.25,         // 電腦對真人的針對程度（越高越優先打真人）
+  mate: 0.8,           // 電腦對其他電腦的針對程度
   lock: 1,             // 鎖色權重：把顏色鎖在對手最可能沒有的那一色
-  aiDrawBoost: 0.3,    // 電腦沒牌可出被迫抽牌時，抽到「能出的牌」的機率加成
+  aiDrawBoost: 0,      // 電腦沒牌可出被迫抽牌時，抽到「能出的牌」的機率加成（0 = 公平）
   humanJinx: 0,        // 真人被迫抽牌時，抽到「不能出的牌」的機率加成
-  aiStartWilds: 1      // 每位電腦開局額外換入幾張變色牌（Wild / Wild+4）
+  aiStartWilds: 0      // 每位電腦開局額外換入幾張變色牌（0 = 公平）
 };
 
 // ===== js/game/ai.js =====
@@ -263,6 +263,7 @@ function aiPlayNormal(game, playerIdx) {
     game.message = `${game.nameOf(playerIdx)} 抽了 ${n} 張`;
     game.pendingDraw = 0; game.mustDraw = false;
     game.currentPlayer = game.nextIndex();
+    game.settleBans();
     return;
   }
   const playable = hand.map((c, i) => ({ i, c })).filter(x => game.canPlay(x.c));
@@ -271,10 +272,7 @@ function aiPlayNormal(game, playerIdx) {
     const { i, c } = playable[0];
     game.playCard(playerIdx, i, c.isWild() ? aiChooseColor(hand) : null);
   } else {
-    game.noteCantPlay(playerIdx);
-    game.drawFromPile(playerIdx, 1);
-    game.message = `${game.nameOf(playerIdx)} 抽了 1 張`;
-    game.currentPlayer = game.nextIndex();
+    game.aiDrawTurn(playerIdx, false, () => aiChooseColor(hand));
   }
 }
 
@@ -290,6 +288,7 @@ function aiPlayEasy(game, playerIdx) {
     game.message = `${game.nameOf(playerIdx)} 抽了 ${n} 張`;
     game.pendingDraw = 0; game.mustDraw = false;
     game.currentPlayer = game.nextIndex();
+    game.settleBans();
     return;
   }
   const playable = hand.map((c, i) => ({ i, c })).filter(x => game.canPlay(x.c));
@@ -297,10 +296,7 @@ function aiPlayEasy(game, playerIdx) {
     const pick = playable[Math.floor(Math.random() * playable.length)];
     game.playCard(playerIdx, pick.i, pick.c.isWild() ? aiChooseColorEasy(hand) : null);
   } else {
-    game.noteCantPlay(playerIdx);
-    game.drawFromPile(playerIdx, 1);
-    game.message = `${game.nameOf(playerIdx)} 抽了 1 張`;
-    game.currentPlayer = game.nextIndex();
+    game.aiDrawTurn(playerIdx, false, () => aiChooseColorEasy(hand));
   }
 }
 
@@ -436,21 +432,13 @@ function aiPlayHard(game, playerIdx) {
     game.message = `${game.nameOf(playerIdx)} 抽了 ${n} 張`;
     game.pendingDraw = 0; game.mustDraw = false;
     game.currentPlayer = game.nextIndex();
+    game.settleBans();
     return;
   }
 
   const playable = hand.map((c, i) => ({ i, c })).filter((x) => game.canPlay(x.c));
   if (playable.length === 0) {
-    game.noteCantPlay(playerIdx);
-    game.drawFromPile(playerIdx, 1, HARD.aiDrawBoost);
-    const idx = hand.length - 1, drawn = hand[idx];
-    if (drawn && game.canPlay(drawn)) {
-      const pick = hardPick(hardContext(game, playerIdx), [{ i: idx, c: drawn }]);
-      game.playCard(playerIdx, idx, pick.color);
-    } else {
-      game.message = `${game.nameOf(playerIdx)} 抽了 1 張`;
-      game.currentPlayer = game.nextIndex();
-    }
+    game.aiDrawTurn(playerIdx, HARD.aiDrawBoost, (card) => hardPick(hardContext(game, playerIdx), [{ i: hand.indexOf(card), c: card }]).color);
     return;
   }
   const pick = hardPick(X, playable);
@@ -483,6 +471,9 @@ function aiChooseColorHard(game, hand) {
 // UNO 兩秒規則：剛剩 1 張牌時，出牌者有 2 秒可以先喊（這段時間不能被抓）；2 秒後才可能被抓
 const UNO_GRACE_MS = 2000;
 
+// 房規（多人模式房主可開關；單機用預設值）
+const DEFAULT_RULES = { skipStack: false, playDrawn: false, stack: true, drawUntil: false, sevenSwap: false, zeroRotate: false, jumpIn: false, fast: false };
+
 const TRACK_COLORS = ["red", "yellow", "green", "blue"];
 // 公開資訊記錄（困難 AI 用）：lack = 推測「這個人沒有這個顏色」的把握（0~1）；called = 他上次用變色牌指定的顏色
 function newTrack(n) {
@@ -493,7 +484,11 @@ function newTrack(n) {
 }
 
 class UNOGame {
-  constructor(numPlayers = 4, difficulty = "normal", { humans = [0], names = null } = {}) {
+  constructor(numPlayers = 4, difficulty = "normal", { humans = [0], names = null, rules = null } = {}) {
+    this.rules = { ...DEFAULT_RULES, ...(rules || {}) };
+    this.pendingSkip = 0;                                  // 連 ban：目前累計幾個「跳過」
+    this.banned = Array.from({ length: numPlayers }, () => 0);   // 各座位還要停幾回合
+    this.drawnCard = null;                                 // 剛抽到、可以直接出的那張
     this.numPlayers = numPlayers;
     this.humans = new Set(humans);   // 真人座位；其餘座位由 AI 操作
     this.names = names;              // 多人模式：各座位顯示名稱（單機為 null，沿用「你 / 對手 N」）
@@ -529,6 +524,7 @@ class UNOGame {
     this.lastAction = null;
     this.unoPending = null;
     this.track = newTrack(this.numPlayers);
+    this.pendingSkip = 0; this.drawnCard = null; this.banned = Array.from({ length: this.numPlayers }, () => 0);
 
     if (this.difficulty === "easy") this.message = "奶龍模式啟動！送你兩張王牌，爽局開始！";
     else if (this.difficulty === "hard") this.message = "困難模式啟動！電腦會記牌、猜你缺什麼顏色，小心被狙擊";
@@ -597,7 +593,11 @@ class UNOGame {
   topCard() { return this.discardPile[this.discardPile.length - 1]; }
 
   canPlay(card) {
+    if (this.pendingSkip > 0) return card.value === "Skip";                  // 被 ban 中：只能用「跳過」接
+    const d = this.drawnCard;
+    if (d && (card.color !== d.color || card.value !== d.value)) return false;   // 抽到後直接出：只能出那一張
     if (this.mustDraw && this.pendingDraw > 0) {
+      if (!this.rules.stack) return false;
       if (card.value === "+2" && this.topCard().value === "+2") return true;
       if (card.value === "Wild+4" && ["+2", "Wild+4"].includes(this.topCard().value)) return true;
       return false;
@@ -606,13 +606,14 @@ class UNOGame {
     return card.isWild() || card.color === this.currentColor || card.value === top.value;
   }
 
-  playCard(playerIdx, cardIdx, chosenColor = null) {
+  playCard(playerIdx, cardIdx, chosenColor = null, target = null) {
     if (this.gameOver || playerIdx !== this.currentPlayer) return false;
     const hand = this.hands[playerIdx];
     if (cardIdx < 0 || cardIdx >= hand.length) return false;
     const card = hand[cardIdx];
     if (!this.canPlay(card)) { this.message = "這張牌不能出！"; return false; }
     if (this.unoPending === playerIdx) this.unoPending = null;
+    this.drawnCard = null;
 
     hand.splice(cardIdx, 1);
     this.discardPile.push(card);
@@ -627,7 +628,10 @@ class UNOGame {
     } else this.currentColor = card.color;
     this.noteDiscard(playerIdx, card);
 
-    if (card.value === "Skip") { this.currentPlayer = this.nextIndex(); msg += "，跳過下一家"; }
+    if (card.value === "Skip") {
+      if (this.rules.skipStack) { this.pendingSkip += 1; msg += `，連 ban ${this.pendingSkip}`; }   // 下一家可以再出「跳過」往下傳
+      else { this.currentPlayer = this.nextIndex(); msg += "，跳過下一家"; }
+    }
     else if (card.value === "Reverse") {
       this.direction *= -1; msg += "，方向反轉";
       if (this.numPlayers === 2) { this.currentPlayer = this.nextIndex(); msg += "（兩人時視同跳過）"; }
@@ -649,7 +653,10 @@ class UNOGame {
       return true;
     }
 
-    if (hand.length === 1 && !this.isHuman(playerIdx)) {
+    if (this.rules.sevenSwap && card.value === "7") { msg += this.swapHands(playerIdx, target); this.message = msg; }
+    else if (this.rules.zeroRotate && card.value === "0") { msg += this.rotateHands(); this.message = msg; }
+
+    if (this.hands[playerIdx].length === 1 && !this.isHuman(playerIdx)) {
       const forgetChance = this.difficulty === "easy" ? 0.8 : (this.difficulty === "hard" ? 0 : 0.3);
       if (Math.random() >= forgetChance) {
         this.message = msg + "，UNO!";
@@ -672,6 +679,53 @@ class UNOGame {
       this.message = `奶龍無敵！反彈 ${count} 張給奶龍 ${playerIdx}`;
       this.lastAction = { kind: "play", player: playerIdx, card, dragonBlock: { victim: playerIdx, count } };
     }
+    this.settleBans();
+    return true;
+  }
+
+  // 7 換牌：和指定的人交換手牌（沒指定或指定無效時，換給牌最少的人）
+  swapHands(seat, target) {
+    let t = target;
+    if (!Number.isInteger(t) || t === seat || t < 0 || t >= this.numPlayers) {
+      t = null;
+      for (let i = 0; i < this.numPlayers; i++) if (i !== seat && (t === null || this.hands[i].length < this.hands[t].length)) t = i;
+    }
+    [this.hands[seat], this.hands[t]] = [this.hands[t], this.hands[seat]];
+    for (const arr of [this.track.lack, this.track.called]) [arr[seat], arr[t]] = [arr[t], arr[seat]];
+    this.unoPending = null;
+    this.lastAction.swap = [seat, t];
+    return `，和 ${this.nameOf(t)} 交換手牌`;
+  }
+
+  // 0 輪轉：每個人把手牌傳給出牌方向的下一家
+  rotateHands() {
+    const n = this.numPlayers, d = this.direction;
+    const move = (arr) => { const out = arr.slice(); arr.forEach((v, i) => { out[(i + d + n) % n] = v; }); return out; };
+    this.hands = move(this.hands);
+    this.track.lack = move(this.track.lack); this.track.called = move(this.track.called);
+    this.unoPending = null;
+    this.lastAction.rotate = d;
+    return "，所有人手牌往下傳";
+  }
+
+  // 搶出：不是你的回合，但手上有和棄牌堆頂「同色同數字（功能）」的牌
+  canJumpIn(seat, card) {
+    if (!this.rules.jumpIn || this.gameOver || seat === this.currentPlayer || !card || card.isWild()) return false;
+    const top = this.topCard();
+    if (!top || card.color !== top.color || card.value !== top.value) return false;
+    if (this.banned[seat] > 0) return false;
+    if (this.mustDraw && this.pendingDraw > 0 && !this.rules.stack) return false;
+    return this.pendingSkip === 0 || card.value === "Skip";
+  }
+
+  jumpIn(seat, cardIdx, target = null) {
+    const card = this.hands[seat] && this.hands[seat][cardIdx];
+    if (!this.canJumpIn(seat, card)) return false;
+    this.drawnCard = null;
+    this.currentPlayer = seat;                               // 之後的順序從搶出的人接下去
+    if (!this.playCard(seat, cardIdx, null, target)) return false;
+    this.message = `搶出！${this.message}`;
+    if (this.lastAction) this.lastAction.jump = true;
     return true;
   }
 
@@ -731,22 +785,78 @@ class UNOGame {
     this.discardPile = [top];
   }
 
+  // 還在停回合的人自動略過
+  settleBans() {
+    for (let k = 0; k < 40 && this.banned[this.currentPlayer] > 0; k++) {
+      this.banned[this.currentPlayer]--;
+      this.message += `（${this.nameOf(this.currentPlayer)} 停一回合）`;
+      this.currentPlayer = this.nextIndex();
+    }
+  }
+
+  // 連 ban 接不住：停 n 回合（這一回合算第一回合）
+  acceptSkip(seat) {
+    const n = this.pendingSkip;
+    this.pendingSkip = 0;
+    this.banned[seat] = n - 1;
+    this.message = `${this.nameOf(seat)}被 ban，停 ${n} 回合`;
+    this.lastAction = { kind: "ban", player: seat, count: n };
+    this.currentPlayer = this.nextIndex();
+    this.settleBans();
+  }
+
+  // 沒牌可出時的抽牌（一般抽 1 張；「抽到能出為止」會一直抽），回傳最後抽到的那張
+  turnDraw(seat, boost = false) {
+    this.noteCantPlay(seat);
+    const hand = this.hands[seat];
+    let card = null, n = 0;
+    do {
+      const before = hand.length;
+      this.drawFromPile(seat, 1, boost);
+      if (hand.length === before) break;                    // 牌堆和棄牌堆都抽光了
+      card = hand[hand.length - 1]; n++;
+    } while (this.rules.drawUntil && !this.canPlay(card) && n < 40);
+    this.lastAction = { kind: "draw", player: seat, count: n, pen: false };
+    return card;
+  }
+
+  // 電腦的抽牌回合：抽完要等下一輪才能出（開了「抽到可直接出」房規才會馬上出）
+  aiDrawTurn(seat, boost, pickColor) {
+    const card = this.turnDraw(seat, boost), n = this.lastAction.count;
+    if (this.rules.playDrawn && card && this.canPlay(card)) {
+      this.playCard(seat, this.hands[seat].indexOf(card), card.isWild() ? pickColor(card) : null);
+      return;
+    }
+    this.message = `${this.nameOf(seat)} 抽了 ${n} 張`;
+    this.currentPlayer = this.nextIndex();
+    this.settleBans();
+  }
+
   playerDraw(seat = 0) {
     if (this.gameOver || this.currentPlayer !== seat) return;
     const who = this.nameOf(seat);
+    if (this.pendingSkip > 0) { this.acceptSkip(seat); return; }
+    if (this.drawnCard) {                                   // 抽到能出但選擇不出
+      this.drawnCard = null;
+      this.message = `${who}沒有出，換下一位`;
+      this.lastAction = { kind: "pass", player: seat };
+      this.currentPlayer = this.nextIndex();
+      this.settleBans();
+      return;
+    }
     if (this.mustDraw && this.pendingDraw > 0) {
       const n = this.pendingDraw;
       this.drawFromPile(seat, n, false);
       this.message = `${who}抽了 ${n} 張牌`;
       this.pendingDraw = 0; this.mustDraw = false;
-      this.currentPlayer = this.nextIndex();
     } else {
-      this.noteCantPlay(seat);
       const jinx = this.difficulty === "hard" && this.isHuman(seat) ? -HARD.humanJinx : 0;
-      this.drawFromPile(seat, 1, this.difficulty === "easy" || jinx);
-      this.message = `${who}抽了 1 張牌`;
-      this.currentPlayer = this.nextIndex();
+      const card = this.turnDraw(seat, this.difficulty === "easy" || jinx);
+      this.message = `${who}抽了 ${this.lastAction.count} 張牌`;
+      if (this.rules.playDrawn && card && this.canPlay(card)) { this.drawnCard = card; this.message += "，可以直接出"; return; }
     }
+    this.currentPlayer = this.nextIndex();
+    this.settleBans();
   }
 
   sortHand(playerIdx = 0) {
@@ -756,6 +866,11 @@ class UNOGame {
   }
 
   aiPlay(playerIdx) {
+    if (this.pendingSkip > 0 && !this.isHuman(playerIdx)) {          // 連 ban：有「跳過」就接，沒有就認了
+      const i = this.hands[playerIdx].findIndex((c) => c.value === "Skip");
+      if (i >= 0) this.playCard(playerIdx, i); else this.acceptSkip(playerIdx);
+      return;
+    }
     if (this.difficulty === "easy") aiPlayEasy(this, playerIdx);
     else if (this.difficulty === "hard") aiPlayHard(this, playerIdx);
     else aiPlayNormal(this, playerIdx);
@@ -785,11 +900,19 @@ class TutorialGame extends UNOGame {
 
 // ===== js/config/access.js =====
 // 無障礙設定：色盲輔助（牌上加註形狀符號）。A 為共用物件，讀取時永遠是最新值；設定會記在瀏覽器裡
-const A = { colorblind: false };
+const A = { colorblind: false, bigHand: false };
 try { A.colorblind = localStorage.getItem('uno_cb') === '1'; } catch { /* 無儲存空間 */ }
 function setColorblind(v) {
   A.colorblind = !!v;
   try { localStorage.setItem('uno_cb', v ? '1' : '0'); } catch { /* 無儲存空間 */ }
+}
+
+// 手牌大小：正常 / 大（手機橫向玩比較好點）
+try { A.bigHand = localStorage.getItem('uno_bighand') === '1'; } catch { /* 無儲存空間 */ }
+const HAND_SCALE = 1.3;
+function setBigHand(v) {
+  A.bigHand = !!v;
+  try { localStorage.setItem('uno_bighand', v ? '1' : '0'); } catch { /* 無儲存空間 */ }
 }
 
 // ===== js/audio/score.js =====
@@ -883,6 +1006,51 @@ function buildSection(sec) {
   return { ...sec, bars, melBeats: mel.map((b) => b.beats) };
 }
 
+// ---- 對局專用曲目（和主選單分開）：節奏平穩、琶音輕，打牌時不搶戲 ----
+const GAME_SECTIONS = [
+  { // 對弈：D 陽音階，古箏，穩穩地走
+    name: '對弈', bpm: 80, pcs: 'DEGAB', lead: 'koto', level: 0.9,
+    melody: 'A4:1 D5:1 E5:1 D5:1 | B4:2 A4:2 | G4:1 A4:1 B4:1 D5:1 | E5:3 r:1 | G5:1 E5:1 D5:1 B4:1 | D5:2 E5:2 | B4:1 A4:1 G4:1 A4:1 | D4:3 r:1 | D5:1 E5:1 G5:2 | A5:1 G5:1 E5:2 | D5:1 B4:1 D5:1 E5:1 | B4:3 r:1 | A4:1 B4:1 D5:2 | E5:1 D5:1 B4:2 | A4:1 G4:1 E4:1 G4:1 | D4:3 r:1',
+    prog: 'D D G A G D E D D A D E A G E D',
+    chords: {
+      D: { bass: ['D2', 'A2'], pad: ['D3', 'A3', 'E4'], arp: ['D4', 'A4', 'E5', 'A4'] }, G: { bass: ['G2', 'D3'], pad: ['G3', 'D4', 'A4'], arp: ['G4', 'D5', 'A4', 'D5'] },
+      A: { bass: ['A2', 'E3'], pad: ['A3', 'E4', 'B4'], arp: ['A3', 'E4', 'B4', 'E4'] }, E: { bass: ['E2', 'B2'], pad: ['E3', 'B3', 'G4'], arp: ['E4', 'B4', 'G4', 'B4'] },
+    },
+    bassStyle: 'rf', arp: { step: 1, pattern: [0, 1, 2, 1], vel: 0.22 }, chimes: [[0, 'D6']],
+  },
+  { // 流水：G 陽音階，細細的琶音
+    name: '流水', bpm: 74, pcs: 'GACDE', lead: 'koto', level: 0.9,
+    melody: 'G4:2 A4:2 | C5:1 D5:1 E5:2 | D5:2 C5:2 | A4:4 | C5:2 D5:2 | E5:1 G5:1 E5:2 | D5:1 C5:1 A4:2 | G4:4 | E5:2 G5:2 | D5:2 E5:1 D5:1 | C5:2 A4:2 | G4:3 r:1',
+    prog: 'G C D A C G A G C D A G',
+    chords: {
+      G: { bass: ['G2', 'D3'], pad: ['G3', 'D4', 'A4'], arp: ['G3', 'D4', 'A4', 'D5'] }, C: { bass: ['C3', 'G3'], pad: ['C4', 'G4', 'D5'], arp: ['C4', 'G4', 'D5', 'G4'] },
+      A: { bass: ['A2', 'E3'], pad: ['A3', 'E4', 'C5'], arp: ['A3', 'E4', 'C5', 'E4'] }, D: { bass: ['D3', 'A3'], pad: ['D3', 'A3', 'E4'], arp: ['D4', 'A4', 'E5', 'A4'] },
+    },
+    bassStyle: 'rf', arp: { step: 0.5, pattern: [0, 1, 2, 3, 2, 1, 2, 1], vel: 0.18 }, chimes: [[0, 'G5']],
+  },
+  { // 燈影：A 小調五聲，輕柔的長笛
+    name: '燈影', bpm: 66, pcs: 'ACDEG', lead: 'flute', level: 0.6,
+    melody: 'E5:2 D5:2 | C5:3 A4:1 | D5:2 E5:2 | A4:4 | C5:2 E5:2 | G5:2 E5:2 | D5:2 C5:2 | A4:4',
+    prog: 'Am Am D Am Am E D Am',
+    chords: {
+      Am: { bass: ['A2'], pad: ['A3', 'E4', 'C5'], arp: ['A3', 'E4', 'C5', 'E4'] }, D: { bass: ['D3'], pad: ['D3', 'A3', 'E4'], arp: ['D4', 'A4', 'D5', 'A4'] },
+      E: { bass: ['E2'], pad: ['E3', 'G3', 'D4'], arp: ['E4', 'G4', 'D5', 'G4'] },
+    },
+    bassStyle: 'r', arp: { step: 1, pattern: [0, 1, 2, 1], vel: 0.26 }, chimes: [[0, 'E6']],
+  },
+];
+
+const MENU_TRACKS = SECTIONS.map((s) => s.name);
+const GAME_TRACKS = GAME_SECTIONS.map((s) => s.name);
+
+// 依目前場景與玩家的選曲，決定播哪幾首。choice：'loop'（循環）/ 'random'（隨機）/ 曲名（單曲循環）
+function programFor(scene, menuChoice, gameChoice) {
+  const choice = scene === 'game' ? gameChoice : menuChoice, group = scene === 'game' ? GAME_TRACKS : MENU_TRACKS;
+  if (choice === 'random') return { list: group, shuffle: true };
+  if (MENU_TRACKS.includes(choice) || GAME_TRACKS.includes(choice)) return { list: [choice], shuffle: false };
+  return { list: group, shuffle: false };
+}
+
 // ===== js/audio/music.js =====
 // 配樂引擎：Karplus-Strong 古箏、尺八風長笛、柔和底襯、鐘聲，加上殘響。
 // 用音訊時鐘預排音符（不靠 setTimeout），所以節奏穩定，分頁卡頓也不會亂掉。
@@ -906,11 +1074,11 @@ function makeKoto(ctx, m, r) {
   const tau = f < 150 ? 1.15 : f < 420 ? 0.8 : 0.5;               // 低音餘韻長、高音短
   const len = Math.floor(sr * Math.min(3.4, tau * 5)), buf = ctx.createBuffer(1, len, sr), out = buf.getChannelData(0), line = new Float32Array(N);
   let prev = 0, mean = 0;
-  for (let i = 0; i < N; i++) { prev = prev * 0.5 + (r() * 2 - 1) * 0.5; line[i] = prev; mean += prev; }
+  for (let i = 0; i < N; i++) { prev = prev * 0.66 + (r() * 2 - 1) * 0.34; line[i] = prev; mean += prev; }
   mean /= N; for (let i = 0; i < N; i++) line[i] -= mean;          // 去直流
   const rho = Math.exp(-1 / (fGen * tau)); let idx = 0, peak = 0;
   for (let i = 0; i < len; i++) { const cur = line[idx], nxt = line[(idx + 1) % N]; out[i] = cur; line[idx] = (cur + nxt) * 0.5 * rho; idx = (idx + 1) % N; peak = Math.max(peak, Math.abs(cur)); }
-  const k = peak > 0 ? 0.9 / peak : 1, fadeIn = Math.floor(sr * 0.0015), fadeOut = Math.floor(sr * 0.12);
+  const k = peak > 0 ? 0.9 / peak : 1, fadeIn = Math.floor(sr * 0.006), fadeOut = Math.floor(sr * 0.12);
   for (let i = 0; i < len; i++) { let g = k; if (i < fadeIn) g *= i / fadeIn; if (i > len - fadeOut) g *= (len - i) / fadeOut; out[i] *= g; }
   return { buf, f: fGen };
 }
@@ -919,19 +1087,20 @@ class Music {
   constructor(ctx, dest) {
     const c = (this.ctx = ctx);
     this.input = c.createGain();
-    const master = c.createGain(); master.gain.value = 0.8;
+    const master = c.createGain(); master.gain.value = 0.74;
     const dry = c.createGain(); dry.gain.value = 0.78;
-    const pre = c.createBiquadFilter(); pre.type = 'lowpass'; pre.frequency.value = 5200;
+    const pre = c.createBiquadFilter(); pre.type = 'lowpass'; pre.frequency.value = 3200;
     const verb = c.createConvolver(); verb.buffer = makeIR(c);
-    const wet = c.createGain(); wet.gain.value = 0.34;
-    const tone = c.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 9000;
+    const wet = c.createGain(); wet.gain.value = 0.4;
+    const tone = c.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 4600;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 14; comp.ratio.value = 3; comp.attack.value = 0.012; comp.release.value = 0.35;
     this.out = c.createGain(); this.out.gain.value = 0;
     this.input.connect(dry); dry.connect(master); this.input.connect(pre); pre.connect(verb); verb.connect(wet); wet.connect(master);
     master.connect(tone); tone.connect(comp); comp.connect(this.out); this.out.connect(dest);
     this.cache = new Map(); this.r = mulberry(20260); this.rnd = Math.random;
-    this.sections = SECTIONS.map(buildSection);
-    this.sec = 0; this.bar = 0; this.nextT = 0; this.timer = null;
+    this.tracks = Object.fromEntries([...SECTIONS, ...GAME_SECTIONS].map((s) => [s.name, buildSection(s)]));
+    this.list = MENU_TRACKS; this.shuffle = false; this.pos = 0; this.programKey = '';
+    this.bar = 0; this.nextT = 0; this.timer = null;
   }
 
   setVolume(v) { this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.08); }
@@ -948,17 +1117,17 @@ class Music {
     const c = this.ctx, e = this.getKoto(m), src = c.createBufferSource(), rate = hz(m) / e.f;
     src.buffer = e.buf;
     if (bend) { src.playbackRate.setValueAtTime(rate * 1.0595, t); src.playbackRate.exponentialRampToValueAtTime(rate, t + 0.09); } else src.playbackRate.value = rate;
-    const g = c.createGain(), v = vel * 0.55, hold = t + Math.max(dur, 0.35), end = hold + 0.9;
+    const g = c.createGain(), v = vel * 0.45, hold = t + Math.max(dur, 0.35), end = hold + 0.9;
     g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, hold); g.gain.exponentialRampToValueAtTime(0.0008, end);
     const p = this.pan(pan); src.connect(g); if (p) { g.connect(p); p.connect(dest || this.input); } else g.connect(dest || this.input);
     src.start(t); src.stop(end + 0.05);
   }
 
   flute(m, t, dur, vel) {
-    const c = this.ctx, f = hz(m), atk = 0.16, rel = 0.45, end = t + dur, v = vel * 0.17;
+    const c = this.ctx, f = hz(m), atk = 0.24, rel = 0.55, end = t + dur, v = vel * 0.14;
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + atk);
     g.gain.setValueAtTime(v, Math.max(t + atk + 0.01, end - 0.05)); g.gain.exponentialRampToValueAtTime(0.0001, end + rel);
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(3600, f * 5); lp.Q.value = 0.5;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(2600, f * 4); lp.Q.value = 0.5;
     const o1 = c.createOscillator(); o1.type = 'sine'; o1.frequency.value = f;
     const o2 = c.createOscillator(); o2.type = 'triangle'; o2.frequency.value = f; const g2 = c.createGain(); g2.gain.value = 0.16;
     const lfo = c.createOscillator(); lfo.frequency.value = 5.1; const lg = c.createGain(); lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(7, t + 0.7);
@@ -974,9 +1143,9 @@ class Music {
   pad(tones, t, dur, vel) {
     const c = this.ctx, atk = 1.4, rel = 1.8, end = t + dur;
     for (const m of tones) {
-      const f = hz(m), g = c.createGain(), v = vel * 0.05;
+      const f = hz(m), g = c.createGain(), v = vel * 0.044;
       g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + atk); g.gain.setValueAtTime(v, Math.max(t + atk + 0.01, end)); g.gain.linearRampToValueAtTime(0.0001, end + rel);
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 850;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
       const a = c.createOscillator(); a.type = 'sine'; a.frequency.value = f;
       const b = c.createOscillator(); b.type = 'triangle'; b.frequency.value = f; b.detune.value = 5; const gb = c.createGain(); gb.gain.value = 0.35;
       a.connect(lp); b.connect(gb); gb.connect(lp); lp.connect(g); g.connect(this.input);
@@ -988,15 +1157,24 @@ class Music {
     const c = this.ctx, f = hz(m), pan = this.pan((this.rnd() - 0.5) * 0.8);
     [[1, 1, 3.2], [2.756, 0.32, 2.0], [5.404, 0.1, 1.1]].forEach(([ratio, amp, dec]) => {
       const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f * ratio;
-      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vel * amp * 0.06, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vel * amp * 0.04, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
       o.connect(g); if (pan) { g.connect(pan); } else g.connect(dest || this.input); o.start(t); o.stop(t + dec + 0.05);
     });
     if (pan) pan.connect(dest || this.input);
   }
 
   // ---- 排程 ----
-  scheduleBar(si, bi, t0) {
-    const S = this.sections[si], B = S.bars[bi], spb = 60 / S.bpm, j = () => this.rnd() * 0.012, vj = () => (0.92 + this.rnd() * 0.16) * S.level;   // level：各段落音量拉齊
+  // 換播放清單：已排好的小節照播完，下一個小節起接新曲
+  setProgram({ list, shuffle }) {
+    const key = `${list.join(',')}|${shuffle}`;
+    if (key === this.programKey) return;
+    this.programKey = key; this.list = list; this.shuffle = shuffle; this.bar = 0;
+    this.pos = shuffle ? Math.floor(this.rnd() * list.length) : 0;
+  }
+  currentTrack() { return this.list[this.pos]; }
+
+  scheduleBar(S, bi, t0) {
+    const B = S.bars[bi], spb = 60 / S.bpm, j = () => this.rnd() * 0.012, vj = () => (0.92 + this.rnd() * 0.16) * S.level;   // level：各段落音量拉齊
     for (const n of B.melody) {
       const t = t0 + n.beat * spb + j();
       if (S.lead === 'flute') this.flute(n.midi, t, n.dur * spb * 0.98, 0.9 * vj());
@@ -1012,10 +1190,14 @@ class Music {
     const c = this.ctx; if (c.state !== 'running') return;
     if (this.nextT < c.currentTime - 0.1) this.nextT = c.currentTime + 0.1;       // 分頁被凍結後回來，不要一次補放
     while (this.nextT < c.currentTime + 0.9) {
-      const S = this.sections[this.sec];
-      this.scheduleBar(this.sec, this.bar, this.nextT);
+      const S = this.tracks[this.list[this.pos]];
+      this.scheduleBar(S, this.bar, this.nextT);
       this.nextT += (4 * 60) / S.bpm;
-      if (++this.bar >= S.bars.length) { this.bar = 0; this.sec = (this.sec + 1) % this.sections.length; }
+      if (++this.bar >= S.bars.length) {                       // 換下一首：隨機時不連播同一首
+        this.bar = 0;
+        const n = this.list.length;
+        this.pos = this.shuffle && n > 1 ? (this.pos + 1 + Math.floor(this.rnd() * (n - 1))) % n : (this.pos + 1) % n;
+      }
     }
   }
   start() { if (this.timer) return; this.nextT = this.ctx.currentTime + 0.3; this.timer = setInterval(() => this.pump(), 160); this.pump(); }
@@ -1026,11 +1208,14 @@ class Music {
 // ===== js/audio/sfx.js =====
 // 音效與配樂：操作音效為木質、紙牌的輕柔聲音；背景音樂見 music.js
 
+const savedTrack = (k) => { try { return localStorage.getItem(k) || 'loop'; } catch { return 'loop'; } };
+
 class SoundEngine {
   constructor() {
     this.ctx = null; this.music = null; this.sfxOut = null;
     this.voiceOut = null; this.voiceBuffers = new Map(); this.voiceLoad = null;
     this.volume = 12; this._bgmVolume = 10; this.bgmEnabled = true;
+    this.scene = 'menu'; this.menuTrack = savedTrack('uno_track_menu'); this.gameTrack = savedTrack('uno_track_game');
   }
   get bgmVolume() { return this._bgmVolume; }
   set bgmVolume(v) { this._bgmVolume = v; this.applyMusicVolume(); }
@@ -1053,7 +1238,15 @@ class SoundEngine {
     if (this.bgmEnabled && this.music && !this.music.timer) this.startBGM();
   }
   applyMusicVolume() { if (this.music) this.music.setVolume(this.bgmEnabled ? Math.pow(this._bgmVolume / 20, 1.6) * 1.6 : 0); }
-  startBGM() { if (!this.music) return; this.applyMusicVolume(); this.music.start(); }
+  startBGM() { if (!this.music) return; this.applyProgram(); this.applyMusicVolume(); this.music.start(); }
+  // 主選單和對局用不同的曲子
+  applyProgram() { if (this.music) this.music.setProgram(programFor(this.scene, this.menuTrack, this.gameTrack)); }
+  setScene(scene) { if (scene !== this.scene) { this.scene = scene; this.applyProgram(); } }
+  setTrack(kind, choice) {
+    if (kind === 'game') this.gameTrack = choice; else this.menuTrack = choice;
+    try { localStorage.setItem(kind === 'game' ? 'uno_track_game' : 'uno_track_menu', choice); } catch { /* 無儲存空間 */ }
+    this.applyProgram();
+  }
   stopBGM() { if (this.music) { this.music.setVolume(0); this.music.stop(); } }
   toggleBGM() {
     this.bgmEnabled = !this.bgmEnabled;
@@ -1179,6 +1372,108 @@ function matchWinner(scores, target, lastWinner = -1) {
   return scores[lastWinner] === max ? lastWinner : scores.indexOf(max);
 }
 
+// ===== js/config/rules.js =====
+// 多人房規（大廳「進階選項」，房主可開關）。key 對應 UNOGame 的 DEFAULT_RULES
+const RULE_LIST = [
+  { key: "skipStack", label: "連 ban", desc: "「跳過」可疊加往下傳，接不住就停累計回合" },
+  { key: "playDrawn", label: "抽完牌可直接出", desc: "抽到能出的牌可當回合打出，也可以不出" },
+  { key: "stack", label: "+2 / +4 疊加", desc: "被加牌時可以再疊上去；關閉後只能乖乖抽" },
+  { key: "drawUntil", label: "抽到能出為止", desc: "沒牌可出時一直抽，直到抽到能出的牌" },
+  { key: "sevenSwap", label: "7 換牌", desc: "出 7 時選一個人交換手牌" },
+  { key: "zeroRotate", label: "0 輪轉", desc: "出 0 時所有人的手牌往出牌方向傳" },
+  { key: "jumpIn", label: "搶出", desc: "同色同數字的牌可以不等輪到就插隊出" },
+  { key: "fast", label: "快速模式", desc: "電腦出牌和動畫加快，少等一點" }
+];
+// 和預設不同的房規，寫成一行給大家看
+function ruleSummary(rules = {}) {
+  const on = [];
+  if (rules.skipStack) on.push("連 ban");
+  if (rules.playDrawn) on.push("抽完可直接出");
+  if (rules.stack === false) on.push("禁止疊加");
+  if (rules.drawUntil) on.push("抽到能出為止");
+  if (rules.sevenSwap) on.push("7 換牌");
+  if (rules.zeroRotate) on.push("0 輪轉");
+  if (rules.jumpIn) on.push("搶出");
+  if (rules.fast) on.push("快速模式");
+  return on.join("、");
+}
+
+// 單機的房規：記在這台裝置上
+const SOLO_KEY = "uno_solo_rules";
+function loadSoloRules() {
+  try {
+    const v = JSON.parse(localStorage.getItem(SOLO_KEY));
+    if (v && typeof v === "object") return Object.fromEntries(RULE_LIST.filter((r) => typeof v[r.key] === "boolean").map((r) => [r.key, v[r.key]]));
+  } catch { /* 沒有紀錄 */ }
+  return {};
+}
+function saveSoloRules(v) { try { localStorage.setItem(SOLO_KEY, JSON.stringify(v)); } catch { /* 無儲存空間 */ } }
+const ruleOn = (rules, key) => (key === "stack" ? rules[key] !== false : !!rules[key]);
+
+// ===== js/core/canvas.js =====
+// Canvas 取得與依螢幕比例縮放
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+function resizeCanvas() {
+  const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const aspect = vw / Math.max(vh, 1);
+  const w = Math.round(Math.max(1160, Math.min(1680, H * aspect)));
+  setW(w);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = w * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// ===== js/app/soloRules.js =====
+// 單機的房規頁面，以及配樂選曲頁面
+
+// 和預設不同的房規有幾項
+const ruleCount = (rules = {}) => RULE_LIST.filter((r) => ruleOn(rules, r.key) !== (r.key === "stack")).length;
+
+const ruleSlot = (i) => [W / 2 + (i % 2 ? 275 : -275), 156 + Math.floor(i / 2) * 104];
+
+class RulesMixin {
+  openSoloRules() {
+    this.modal = "solorules"; this.lockInput(200);
+    const rules = this.soloRules;
+    this.ovBtns = [
+      ...RULE_LIST.map((r, i) => ({ cx: ruleSlot(i)[0], cy: ruleSlot(i)[1], w: 480, h: 54, text: `${r.label}：${ruleOn(rules, r.key) ? "開" : "關"}`, style: ruleOn(rules, r.key) ? "solid" : "ghost", color: "#2b6e58", px: 21,
+        cmd: () => { sfx.play("click"); this.soloRules = { ...rules, [r.key]: !ruleOn(rules, r.key) }; saveSoloRules(this.soloRules); this.openSoloRules(); } })),
+      { cx: W / 2, cy: 620, w: 220, h: 56, text: "完成", style: "solid", color: T.SHU, px: 23, cmd: () => { sfx.play("click"); this.showDifficultySelect(); } }
+    ];
+  }
+
+  drawSoloRules() {
+    text2(ctx, W / 2, 70, "單機房規", 34, T.GOLD, null, "center", TITLE_FONT);
+    RULE_LIST.forEach((r, i) => text2(ctx, ruleSlot(i)[0], ruleSlot(i)[1] + 46, r.desc, 16, T.MUTED, null, "center", UI_FONT, "normal"));
+  }
+
+  // 選曲：主選單和對局分開選。循環 / 隨機 / 單曲循環
+  openTracks() {
+    this.modal = "tracks"; this.lockInput(200);
+    const row = (kind, names, cy) => ["loop", "random", ...names].map((id, i, all) => {
+      const current = kind === "game" ? sfx.gameTrack : sfx.menuTrack, w = 132;
+      return { cx: W / 2 + (i - (all.length - 1) / 2) * (w + 14), cy, w, h: 58, text: id === "loop" ? "循環" : id === "random" ? "隨機" : id, style: current === id ? "solid" : "ghost", color: "#2b6e58", px: 21,
+        cmd: () => { sfx.play("click"); this.previewScene = kind; sfx.setTrack(kind, id); this.openTracks(); } };
+    });
+    this.ovBtns = [
+      ...row("menu", MENU_TRACKS, 262), ...row("game", GAME_TRACKS, 438),
+      { cx: W / 2, cy: 610, w: 220, h: 56, text: "完成", style: "solid", color: T.SHU, px: 23, cmd: () => { sfx.play("click"); this.previewScene = null; this.openSettings(); } }
+    ];
+  }
+
+  drawTracks() {
+    text2(ctx, W / 2, 96, "選曲", 34, T.GOLD, null, "center", TITLE_FONT);
+    text2(ctx, W / 2, 196, "主選單音樂", 22, T.PAPER, null);
+    text2(ctx, W / 2, 372, "對局中音樂", 22, T.PAPER, null);
+    text2(ctx, W / 2, 524, "點選後會先播給你聽；曲子在目前的小節結束後切換", 16, T.MUTED, null, "center", UI_FONT, "normal");
+  }
+}
+
 // ===== js/utils/fullscreen.js =====
 // 全螢幕切換
 
@@ -1253,7 +1548,7 @@ class ScreensMixin {
   }
 
   difficultyGeom() {
-    const mh = this.advOpen ? 580 : 470, y1 = H / 2 - mh / 2;
+    const mh = this.advOpen ? 650 : 470, y1 = H / 2 - mh / 2;
     return { mh, y1 };
   }
 
@@ -1262,21 +1557,24 @@ class ScreensMixin {
   buildDifficultyBtns() {
     const { y1 } = this.difficultyGeom();
     const sel = this.matchTarget, open = !!this.advOpen;
-    const summary = !open && sel ? `（累計賽 ${sel} 分）` : "";
+    const nRules = ruleCount(this.soloRules);
+    const bits = [sel ? `累計賽 ${sel} 分` : "", nRules ? `房規 ${nRules} 項` : ""].filter(Boolean).join("・");
+    const summary = !open && bits ? `（${bits}）` : "";
     this.ovBtns = [
       { cx: W / 2 - 250, cy: y1 + 184, w: 220, h: 200, text: "奶龍模式", sub: "超簡單爽局\n全員奶龍化", style: "card", color: DRAGON_GOLD, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("easy"); } },
       { cx: W / 2, cy: y1 + 184, w: 220, h: 200, text: "普通模式", sub: "經典四人對戰\n原汁原味", style: "card", color: T.SHU, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("normal"); } },
       { cx: W / 2 + 250, cy: y1 + 184, w: 220, h: 200, text: "困難模式", sub: "高智商算牌＋狙擊\nAI 記牌・10 秒倒數", style: "card", color: "#2b5b7e", px: 26, cmd: () => { sfx.play("click"); this.startNewGame("hard"); } },
       { cx: W / 2, cy: y1 + 328, w: 340, h: 44, text: `進階選項${summary}　${open ? "▲" : "▼"}`, style: open ? "solid" : "ghost", color: "#2b6e58", px: 17, cmd: () => this.toggleAdvanced() },
       ...(open ? MATCH_TARGETS.map((t, i) => ({ cx: W / 2 - 255 + i * 170, cy: y1 + 430, w: 150, h: 50, text: t ? `${t} 分` : "單局", style: sel === t ? "solid" : "ghost", color: "#2b6e58", px: 20, cmd: () => this.setMatchTarget(t) })) : []),
-      { cx: W / 2, cy: y1 + (open ? 508 : 403), w: 180, h: 46, text: "返回", style: "ghost", px: 18, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
+      ...(open ? [{ cx: W / 2, cy: y1 + 508, w: 340, h: 46, text: nRules ? `房規設定（已改 ${nRules} 項）` : "房規設定", style: nRules ? "solid" : "ghost", color: "#2b5b7e", px: 19, cmd: () => { sfx.play("click"); this.openSoloRules(); } }] : []),
+      { cx: W / 2, cy: y1 + (open ? 586 : 403), w: 180, h: 46, text: "返回", style: "ghost", px: 18, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
     ];
   }
 
   startNewGame(difficulty = "normal", opts = {}) {
     this.clearGameTimers();
     if (!opts.keepMatch) this.beginMatch(difficulty);
-    this.game = difficulty === "tutorial" ? new TutorialGame() : new UNOGame(4, difficulty);
+    this.game = difficulty === "tutorial" ? new TutorialGame() : new UNOGame(4, difficulty, { rules: this.soloRules });
     this.game.start();
     this.tutPlays = 0;
     this.screen = "game"; this.modal = null; this.busy = true;
@@ -1364,13 +1662,15 @@ class ScreensMixin {
       }
     }));
     this.ovBtns.push(
-      { cx: cx - 160, cy: y1 + 142, w: 120, h: 64, text: sfx.bgmEnabled ? "BGM：開" : "BGM：關", style: sfx.bgmEnabled ? "solid" : "ghost", color: sfx.bgmEnabled ? "#2b6e58" : T.WOOD, px: 22, cmd: () => { sfx.toggleBGM(); sfx.play("click"); this.buildSettingsBtns(); } },
-      { cx: cx + 15,  cy: y1 + 142, w: 64,  h: 64, text: "－", style: "ghost", px: 22, cmd: () => { sfx.bgmVolume = Math.max(0, sfx.bgmVolume - 2); sfx.play("click"); this.buildSettingsBtns(); } },
-      { cx: cx + 185, cy: y1 + 142, w: 64,  h: 64, text: "＋", style: "ghost", px: 22, cmd: () => { sfx.bgmVolume = Math.min(20, sfx.bgmVolume + 2); if (!sfx.bgmEnabled && sfx.bgmVolume > 0) sfx.toggleBGM(); sfx.play("click"); this.buildSettingsBtns(); } },
+      { cx: cx - 222, cy: y1 + 142, w: 120, h: 64, text: sfx.bgmEnabled ? "BGM：開" : "BGM：關", style: sfx.bgmEnabled ? "solid" : "ghost", color: sfx.bgmEnabled ? "#2b6e58" : T.WOOD, px: 22, cmd: () => { sfx.toggleBGM(); sfx.play("click"); this.buildSettingsBtns(); } },
+      { cx: cx - 92,  cy: y1 + 142, w: 64,  h: 64, text: "－", style: "ghost", px: 22, cmd: () => { sfx.bgmVolume = Math.max(0, sfx.bgmVolume - 2); sfx.play("click"); this.buildSettingsBtns(); } },
+      { cx: cx + 92,  cy: y1 + 142, w: 64,  h: 64, text: "＋", style: "ghost", px: 22, cmd: () => { sfx.bgmVolume = Math.min(20, sfx.bgmVolume + 2); if (!sfx.bgmEnabled && sfx.bgmVolume > 0) sfx.toggleBGM(); sfx.play("click"); this.buildSettingsBtns(); } },
+      { cx: cx + 222, cy: y1 + 142, w: 112, h: 64, text: "選曲", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.previewScene = null; this.openTracks(); } },
       { cx: cx - 95,  cy: y1 + 270, w: 64,  h: 64, text: "－", style: "ghost", px: 22, cmd: () => { sfx.volume = Math.max(0, sfx.volume - 2); sfx.play("click"); this.buildSettingsBtns(); } },
       { cx: cx + 95,  cy: y1 + 270, w: 64,  h: 64, text: "＋", style: "ghost", px: 22, cmd: () => { sfx.volume = Math.min(20, sfx.volume + 2); sfx.play("click"); this.buildSettingsBtns(); } },
       { cx: cx - 60, cy: y1 + 516, w: 220, h: 64, text: A.colorblind ? "色盲輔助：開" : "色盲輔助：關", style: A.colorblind ? "solid" : "ghost", color: A.colorblind ? "#2b6e58" : T.WOOD, px: 22, cmd: () => { setColorblind(!A.colorblind); sfx.play("click"); this.buildSettingsBtns(); } },
-      { cx: cx, cy: y1 + 594, w: 200, h: 64, text: "確定", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } }
+      { cx: cx - 125, cy: y1 + 594, w: 230, h: 64, text: A.bigHand ? "手牌大小：大" : "手牌大小：正常", style: A.bigHand ? "solid" : "ghost", color: A.bigHand ? "#2b6e58" : T.WOOD, px: 21, cmd: () => { setBigHand(!A.bigHand); sfx.play("click"); this.buildSettingsBtns(); } },
+      { cx: cx + 125, cy: y1 + 594, w: 200, h: 64, text: "確定", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } }
     );
   }
 
@@ -1469,11 +1769,59 @@ class GameplayMixin {
     if (now - this.selectedTime < 160) return;
     this.selectedIdx = null;
     if (card.isWild()) this.askColor(idx);
+    else if (this.needsSwapTarget(card)) this.askSwapTarget(idx, false);
     else this.humanPlay(idx, null);
   }
 
-  humanPlay(idx, color) {
-    if (this.online) return this.onlinePlay(idx, color);
+  needsSwapTarget(card) {
+    const g = this.game;
+    return !!(g.rules && g.rules.sevenSwap) && card.value === "7" && g.hands[0].length > 1;
+  }
+
+  // 搶出：點一下可以搶的牌
+  onJumpTap(idx) {
+    const card = this.game.hands[0][idx];
+    if (!card) return;
+    if (this.needsSwapTarget(card)) this.askSwapTarget(idx, true);
+    else this.doJump(idx, null);
+  }
+
+  // 7 換牌：選交換對象
+  askSwapTarget(idx, jump) {
+    const g = this.game, card = g.hands[0][idx];
+    if (!card) return;
+    this.modal = "swap"; this.swapPick = { card, jump }; this.lockInput(200);
+    const foes = [1, 2, 3].filter((p) => !(g.absent && g.absent[p]));
+    this.ovBtns = foes.map((p, i) => ({
+      cx: W / 2 + (i - (foes.length - 1) / 2) * 190, cy: H / 2 - 2, w: 172, h: 92, text: `${Array.from(g.nameOf(p)).slice(0, 5).join("")}・${g.hands[p].length}張`, style: "solid", color: "#2b6e58", px: 20,
+      cmd: () => {
+        sfx.play("click"); this.modal = null; this.lockInput(200);
+        const at = g.hands[0].indexOf(card);                        // 期間手牌可能重新整理過，用牌本身找位置
+        const i2 = at >= 0 ? at : g.hands[0].findIndex((c) => c.color === card.color && c.value === card.value);
+        if (i2 < 0) return;
+        if (jump) this.doJump(i2, p); else this.humanPlay(i2, null, p);
+      }
+    }));
+    this.ovBtns.push({ cx: W / 2, cy: H / 2 + 112, w: 140, h: 42, text: "取消", style: "ghost", px: 17, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); if (!this.online) this.resumeTurnTimer(); } });
+  }
+
+  // 搶出：多人送給伺服器裁定；單機直接處理
+  doJump(idx, target) {
+    if (this.online) return this.onlinePlay(idx, null, target, true);
+    const g = this.game;
+    if (!g || g.gameOver) return;
+    const pos = this.handPos[idx] || [W / 2 - CW / 2, 540], start = [pos[0] + CW / 2, pos[1] + CH / 2], prevColor = g.currentColor;
+    this.clearTurnTimer();
+    if (!g.jumpIn(0, idx, target)) return;
+    if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
+    this.selectedIdx = null; this.busy = true;
+    this.afterHumanCard(g);
+    this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn(), start);
+  }
+
+  humanPlay(idx, color, target = null) {
+    if (this.online) return this.onlinePlay(idx, color, target);
     if (this.game.difficulty === "tutorial") this.tutPlays = (this.tutPlays || 0) + 1;
     this.clearTurnTimer();
     const g = this.game;
@@ -1481,7 +1829,14 @@ class GameplayMixin {
     const start = [pos[0] + CW / 2, pos[1] + CH / 2];
     const prevColor = g.currentColor;
     this.busy = true;
-    if (!g.playCard(0, idx, color)) { this.busy = false; return; }
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
+    if (!g.playCard(0, idx, color, target)) { this.busy = false; return; }
+    this.afterHumanCard(g);
+    this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn(), start);
+  }
+
+  // 你出牌之後：剩 1 張時進入喊 UNO 的兩秒規則
+  afterHumanCard(g) {
     clearTimeout(this.unoTimer);
     if (g.hands[0].length === 1) {
       g.unoPending = 0; g.unoSince = Date.now();
@@ -1499,13 +1854,13 @@ class GameplayMixin {
         }
       }, UNO_GRACE_MS + react);
     }
-    this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn(), start);
   }
 
   onPlayerDraw() {
     if (!this.canAct()) return;
     if (this.online) { this.selectedIdx = null; if (this.net) this.net.send({ t: "draw" }); return; }
     this.clearTurnTimer();
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
     const g = this.game;
     this.selectedIdx = null;
     this.busy = true;
@@ -1562,14 +1917,38 @@ class GameplayMixin {
       this.aiTimer = setTimeout(() => this.showResult(), 450);
       return;
     }
+    if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
+    const rules = g.rules || {};
+    let delay = 850 * this.pace();
+    if (rules.jumpIn && g.currentPlayer !== 0 && g.hands[0].some((c) => g.canJumpIn(0, c))) delay = Math.max(delay, 1700);   // 你能搶的時候，電腦多等一下
     if (g.currentPlayer === 0) {
       this.busy = false;
       this.startTurnTimer();
     } else {
       this.busy = true;
       this.clearTurnTimer();
-      this.aiTimer = setTimeout(() => this.aiStep(), 850);
+      this.aiTimer = setTimeout(() => this.aiStep(), delay);
     }
+    if (rules.jumpIn) this.scheduleSoloJump(g.currentPlayer === 0 ? 2400 : delay * 0.7);
+  }
+
+  // 單機：電腦手上有一樣的牌時，有一半機率搶出
+  scheduleSoloJump(delay) {
+    const g = this.game, top = g.topCard();
+    if (this.online || this.jumpTop === top) return;
+    this.jumpTop = top;
+    const seat = [1, 2, 3].find((p) => p !== g.currentPlayer && g.hands[p].some((c) => g.canJumpIn(p, c)));
+    if (seat === undefined || Math.random() > 0.5) return;
+    this.jumpTimer = setTimeout(() => {
+      this.jumpTimer = null;
+      if (this.game !== g || g.gameOver || this.screen !== "game" || this.modal || g.topCard() !== top) return;
+      const i = g.hands[seat].findIndex((c) => g.canJumpIn(seat, c)), prevColor = g.currentColor;
+      if (i < 0 || !g.jumpIn(seat, i)) return;
+      if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+      this.clearTurnTimer(); this.busy = true; this.selectedIdx = null;
+      this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn());
+    }, delay);
   }
 
   // 電腦隨機說的語錄：奶龍有專屬流程，「柳琪」只給玩家自己用，電腦不會主動說
@@ -1598,27 +1977,10 @@ class GameplayMixin {
   }
 }
 
-// ===== js/core/canvas.js =====
-// Canvas 取得與依螢幕比例縮放
-
-const canvas = document.getElementById("gameCanvas");
-const ctx = canvas.getContext("2d");
-
-function resizeCanvas() {
-  const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
-  const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-  const aspect = vw / Math.max(vh, 1);
-  const w = Math.round(Math.max(1160, Math.min(1680, H * aspect)));
-  setW(w);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = w * dpr;
-  canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-
 // ===== js/app/effects.js =====
 // 動畫與特效：出牌/抽牌動畫、彈出文字、彩帶
 
+const FADE_MS = 620, FADE_OUT = 0.36;   // 切換畫面：總長與其中淡出的比例
 const fxRgba = (hex, a) => { const [r, g, b] = hexToRgb(hex); return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a))})`; };
 let fxReducedCache = null;
 const fxReducedMotion = () => {      // 系統設定「減少動態效果」時，不震動、不閃暗畫面
@@ -1632,13 +1994,19 @@ class EffectsMixin {
     const oppPos = getOppPos();
     const drawC = getDrawC();
     const discC = getDiscC();
+    if (act.kind === "ban") {                        // 連 ban 接不住：停回合
+      const pos = act.player === 0 ? [W / 2, 410] : [oppPos[act.player][0], act.player === 2 ? 232 : 214];
+      this.addPopup(`停 ${act.count} 回合`, T.SHU, 60, { pos });
+      sfx.play("error"); setTimeout(done, 450); return;
+    }
+    if (act.kind === "pass") { setTimeout(done, 150); return; }    // 抽到能出但不出
     if (act.kind === "play") {
       sfx.play("play");
       this.holdTop = true;
       this.ovColor = prevColor;
       const start = customStart || oppPos[act.player];
       this.anims.push({
-        card: act.card, start, end: discC, t0: performance.now(), dur: 300,
+        card: act.card, start, end: discC, t0: performance.now(), dur: 300 * this.pace(),
         done: () => {
           this.holdTop = false; this.ovColor = null;
           this.triggerSpecialPopup(act.card, act);
@@ -1656,7 +2024,7 @@ class EffectsMixin {
       const k = Math.min(n, 4);
       for (let j = 0; j < k; j++) {
         this.anims.push({
-          card: null, start: drawC, end, t0: performance.now() + j * 90, dur: 260,
+          card: null, start: drawC, end, t0: performance.now() + j * 90 * this.pace(), dur: 260 * this.pace(),
           done: j === k - 1 ? () => { this.ovHide = null; done(); } : null
         });
       }
@@ -1683,14 +2051,17 @@ class EffectsMixin {
     }
   }
 
+  // 快速模式：動畫與等待時間縮短
+  pace() { return this.game && this.game.rules && this.game.rules.fast ? 0.5 : 1; }
+
   addPopup(text, color, px = 64, opts = {}) {
-    this.popups.push({ text, color, px, t0: performance.now() + (opts.delay || 0), dur: opts.dur || 900, pos: opts.pos || null, sub: opts.sub || null });
+    this.popups.push({ text, color, px, t0: performance.now() + (opts.delay || 0) * this.pace(), dur: (opts.dur || 900) * this.pace(), pos: opts.pos || null, sub: opts.sub || null });
   }
 
   triggerSpecialPopup(card, act = null) {
     const v = card.value;
     if ((v === "+2" || v === "Wild+4") && act && !act.dragonBlock && this.triggerAttackFx(card, act)) return;
-    if (v === "Skip") this.addPopup("跳過！", T.GOLD);
+    if (v === "Skip") this.addPopup(this.game.pendingSkip > 0 ? `連 ban ×${this.game.pendingSkip}` : "跳過！", T.GOLD);
     else if (v === "Reverse") { this.addPopup("迴轉！", T.GOLD); this.triggerReverseFx(); }
     else if (v === "+2") this.addPopup("+2", COLOR_HEX[card.color], 80);
     else if (v === "Wild+4") this.addPopup("+4", T.PAPER, 80);
@@ -1701,6 +2072,10 @@ class EffectsMixin {
   afterPlayFx(act) {
     const g = this.game;
     if (!g || g.gameOver || g.difficulty === "tutorial" || !g.hands[act.player]) return;
+    const seatPos = (p) => (p === 0 ? [W / 2, 450] : [getOppPos()[p][0], p === 2 ? 262 : 250]);
+    if (act.jump) { this.addPopup("搶出！", T.SHU, 72, { pos: seatPos(act.player) }); sfx.play("uno"); }
+    if (act.swap) { this.addPopup("交換手牌！", T.GOLD, 60, { delay: 150 }); this.triggerReverseFx(); }
+    if (act.rotate) { this.addPopup("手牌輪轉！", T.GOLD, 60, { delay: 150 }); this.triggerReverseFx(); }
     const n = g.hands[act.player].length;
     if (n === 1 && act.player !== 0 && g.unoPending !== act.player) this.triggerUnoFx(act.player);
     else if (n === 1 || n === 2) sfx.play("heart");
@@ -1792,7 +2167,7 @@ class EffectsMixin {
     const g = this.game, big = act.count >= 4, now = performance.now();
     const col = big ? T.GOLD : (COLOR_HEX[g && g.currentColor] || T.GOLD);
     if (!this.fx) this.fx = [];
-    for (let j = 0; j < k; j++) this.fx.push({ kind: "land", t0: now + j * 90, dur: 260, to: end, k: j, col, plus4: big, victim: act.player, final: j === k - 1 });
+    for (let j = 0; j < k; j++) this.fx.push({ kind: "land", t0: now + j * 90 * this.pace(), dur: 260 * this.pace(), to: end, k: j, col, plus4: big, victim: act.player, final: j === k - 1 });
     if (big) this.fx.push({ kind: "dim", t0: now, dur: 1100, mine: act.player === 0 });
     sfx.play(big ? "hit4" : "hit2");
   }
@@ -1845,13 +2220,38 @@ class EffectsMixin {
     });
   }
 
-  // 切換畫面（或開新的一局）時，整個畫面從暗處淡入
-  drawScreenFade(now) {
+  // 切換畫面（或開新的一局）：舊畫面先淡出到暗，再淡入新畫面
+  // 每一格開始繪圖前呼叫：畫布上還是上一格的舊畫面，發現要切換時先留一張快照
+  captureFade(now) {
     const key = this.screen + "|" + (this.screen === "game" ? this.gameKey() : "");
-    if (key !== this.fadeKey) { this.fadeKey = key; this.fadeT0 = now; }
+    if (key === this.fadeKey) return;
+    const first = this.fadeKey === undefined;
+    this.fadeKey = key; this.fadeT0 = now; this.fadeSnap = null;
+    if (first) return;
+    const snap = this.snapCanvas || (this.snapCanvas = document.createElement("canvas"));
+    snap.width = canvas.width; snap.height = canvas.height;
+    const sctx = snap.getContext && snap.getContext("2d");
+    if (sctx) { sctx.drawImage(canvas, 0, 0); this.fadeSnap = snap; }
+  }
+
+  drawScreenFade(now) {
     const a = this.fadeAlpha(now);
-    if (a <= 0) return;
-    ctx.save(); ctx.fillStyle = `rgba(10,8,7,${a})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+    if (a <= 0) { this.fadeSnap = null; return; }
+    ctx.save();
+    if (this.fadeSnap && (now - this.fadeT0) / FADE_MS < FADE_OUT) {   // 淡出階段：蓋著舊畫面
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.fadeSnap, 0, 0); ctx.restore();
+    }
+    ctx.fillStyle = `rgba(10,8,7,${a})`; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  // 黑幕的透明度：前段由 0 漸暗（淡出），後段漸亮（淡入）
+  fadeAlpha(now) {
+    if (this.fadeT0 == null) return 0;
+    const t = (now - this.fadeT0) / FADE_MS;
+    if (t >= 1) return 0;
+    if (!this.fadeSnap) return 0.94 * Math.pow(1 - t, 1.5);           // 第一個畫面：只有淡入
+    return t < FADE_OUT ? 0.94 * (t / FADE_OUT) : 0.94 * Math.pow(1 - (t - FADE_OUT) / (1 - FADE_OUT), 1.3);
   }
   gameKey() {
     if (!this.game) return "";
@@ -2011,6 +2411,16 @@ class InputMixin {
       try { if (navigator.vibrate) navigator.vibrate(10); } catch { /* 不支援 */ }
       if (best.gesture) { this.gestureCmd = { fn: best.cmd, t: performance.now() }; return; }   // 複製 / 分享：等手指放開再執行
       best.cmd(); return;
+    }
+    // 搶出：不是你的回合時，點到可以搶的牌就直接出（搶的是速度，點一下就好）
+    if (this.screen === "game" && !this.modal && !this.reconnect && this.handLayout && this.game && this.game.currentPlayer !== 0 && (this.online || !this.anims.length)) {
+      const [x0, step, n, cw, base, ch] = this.handLayout;
+      if (my >= base - 60 && my <= base + ch + 12) {
+        for (let i = n - 1; i >= 0; i--) {
+          const xi = x0 + step * i;
+          if (mx >= xi && mx <= xi + cw) { if (this.game.canJumpIn(0, this.game.hands[0][i])) this.onJumpTap(i); return; }
+        }
+      }
     }
     if (this.screen === "game" && this.canAct()) {
       if (this.handLayout) {
@@ -2512,6 +2922,11 @@ function drawOnlineMenu(ctx, app, now) {
 
 function drawLobby(ctx, app, now) {
   backdrop(ctx, now);
+  if (app.rulesOpen) {                                              // 進階選項（房規）面板
+    text2(ctx, W / 2, 74, '進階選項', 34, T.GOLD, null, 'center', UI_FONT, 'bold');
+    RULE_LIST.forEach((r, i) => text2(ctx, W / 2 + (i % 2 ? 275 : -275), 156 + Math.floor(i / 2) * 104 + 46, r.desc, 16, T.MUTED, null, 'center', UI_FONT, 'normal'));
+    return;
+  }
   const lobby = app.lobby || [];
   // 房間代碼牌
   text2(ctx, W / 2, 46, '房間代碼', 16, T.MUTED, null, 'center', UI_FONT, 'normal');
@@ -2564,7 +2979,7 @@ function drawLobby(ctx, app, now) {
     }
     ctx.restore();
   }
-  if (!host) text2(ctx, W / 2, 536, `房主設定：回合 ${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}　·　電腦補位 ${st.fillBots ? '開' : '關'}　·　連續對戰 ${st.games || 1} 場`, 17, T.PAPER, null, 'center', UI_FONT, 'normal');
+  if (!host) text2(ctx, W / 2, 536, `房主設定：回合 ${st.turnLimit ? st.turnLimit / 1000 + ' 秒' : '不限時'}　·　電腦補位 ${st.fillBots ? '開' : '關'}　·　連續對戰 ${st.games || 1} 場${ruleSummary(st.rules) ? '　·　房規：' + (ruleSummary(st.rules).split('、').length > 3 ? ruleSummary(st.rules).split('、').length + ' 項（見進階選項）' : ruleSummary(st.rules)) : ''}`, 17, T.PAPER, null, 'center', UI_FONT, 'normal');
   const hint = host ? (st.fillBots ? '沒坐滿的位置由電腦補上' : '不補電腦，至少 2 位玩家才能開始') : `等待房主開始遊戲${dots(now)}`;
   text2(ctx, W / 2, 598, `已加入 ${humans} / 4 位玩家　·　${hint}`, 16, T.GOLD, null, 'center', UI_FONT, 'normal');
   if (app.netNotice) text2(ctx, W / 2, 626, app.netNotice, 16, '#f4acb7', null, 'center', UI_FONT, 'normal');
@@ -2694,6 +3109,8 @@ function saveMatchTarget(v) { try { localStorage.setItem(STATS_TARGET_KEY, Strin
 class RenderMixin {
   loop() {
     const now = performance.now();
+    this.captureFade(now);
+    sfx.setScene(this.modal === "tracks" && this.previewScene ? this.previewScene : (this.screen === "game" ? "game" : "menu"));
     ctx.clearRect(0, 0, W, H);
     drawWashiBg(ctx);
     drawAmbient(ctx, now);
@@ -2804,7 +3221,7 @@ class RenderMixin {
     ctx.fillStyle = T.SHU; ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(lx, ly, 127, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     text2(ctx, lx, ly, "UNO", 96, "#f4d35e", "#3b0a10", "center", TITLE_FONT);
-    text2(ctx, lx, 355, "和風茶室版 v4.2.0", 26, T.PAPER, null);
+    text2(ctx, lx, 355, "和風茶室版 v4.3.0", 26, T.PAPER, null);
     text2(ctx, lx, 390, "房間設定 · 色盲輔助 · 新手教學", 16, T.MUTED, null, "center", UI_FONT, "normal");
     this.btns.forEach(b => this.drawButton(b));
   }
@@ -2839,7 +3256,7 @@ class RenderMixin {
     let tt = "", tc = T.PAPER;
     if (g.gameOver) tt = `${diffLabel} · 對局結束`;
     else if (g.currentPlayer === 0) {
-      let base = `${diffLabel} · ` + (g.mustDraw && g.pendingDraw ? `你的回合（需抽 ${g.pendingDraw} 張或疊加）` : "你的回合");
+      let base = `${diffLabel} · ` + (g.pendingSkip ? `你的回合（出「跳過」接，或停 ${g.pendingSkip} 回合）` : g.drawnCard ? "你的回合（抽到的牌可以直接出）" : g.mustDraw && g.pendingDraw ? `你的回合（需抽 ${g.pendingDraw} 張${g.rules && g.rules.stack === false ? "" : "或疊加"}）` : "你的回合");
       if ((g.difficulty === "hard" || g.difficulty === "online") && this.turnDeadline > 0) {
         const sec = Math.max(0, Math.ceil((this.turnDeadline - now) / 1000));
         base += `（${sec}s）`;
@@ -2875,13 +3292,13 @@ class RenderMixin {
       this.drawOpponent(p, Math.max(cnt, 0), g.currentPlayer === p && !g.gameOver);
       if (so) ctx.restore();
     }
-    if (g.mustDraw && g.pendingDraw > 0 && g.currentPlayer > 0 && !g.gameOver) {      // 還在疊加：受罰的人旁邊顯示目前要吃幾張
+    if (((g.mustDraw && g.pendingDraw > 0) || g.pendingSkip > 0) && g.currentPlayer > 0 && !g.gameOver) {      // 還在疊加：受罰的人旁邊顯示目前要吃幾張
       const [px, py] = getOppPos()[g.currentPlayer], bx = px + PANEL_W / 2 - 4, by = py - PANEL_H / 2 - 2, pulse = 1 + 0.08 * Math.sin(now / 160);
       ctx.save(); ctx.translate(bx, by); ctx.scale(pulse, pulse);
       ctx.fillStyle = T.SHU; ctx.strokeStyle = T.GOLD; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
-      text2(ctx, bx, by, `+${g.pendingDraw}`, 20, "#ffffff", null, "center", TITLE_FONT);
+      text2(ctx, bx, by, g.pendingSkip > 0 ? `ban${g.pendingSkip}` : `+${g.pendingDraw}`, g.pendingSkip > 0 ? 16 : 20, "#ffffff", null, "center", TITLE_FONT);
     }
 
     const [dx, dy] = getDrawC();
@@ -2906,8 +3323,9 @@ class RenderMixin {
     if (pile.length >= 1) drawCard(ctx, cx - TABLE_CW / 2, cy - TABLE_CH / 2, TABLE_CW, TABLE_CH, pile[pile.length - 1]);
     text2(ctx, cx, cy + TABLE_CH / 2 + 28, "棄牌堆", 19, T.PAPER, null, "center", UI_FONT, "normal");
 
-    rrect(ctx, W / 2 - 330, 476, W / 2 + 330, 522, 10, T.WOOD, T.GOLD_DARK, 1.8);
-    text2(ctx, W / 2, 499, g.message, 21, T.PAPER, null, "center", UI_FONT, "normal");
+    const my = A.bigHand ? -36 : 0;                                   // 大手牌：訊息列往上讓位
+    rrect(ctx, W / 2 - 330, 476 + my, W / 2 + 330, 522 + my, 10, T.WOOD, T.GOLD_DARK, 1.8);
+    text2(ctx, W / 2, 499 + my, g.message, 21, T.PAPER, null, "center", UI_FONT, "normal");
 
     // UNO 兩秒規則：剛剩 1 張的人有 2 秒可以先喊（期間不能被抓）；超過 2 秒才能被抓
     const unoNow = Date.now(), unoLeft = g.unoPending != null ? Math.max(0, g.unoUntil() - unoNow) : 0, unoSec = (unoLeft / 1000).toFixed(1);
@@ -2936,7 +3354,7 @@ class RenderMixin {
     this.btns.forEach(b => {
       if (b.id === "full" || b.id === "settings" || b.id === "menu") b.disabled = false;
       if (b.id === "sort") b.disabled = g.gameOver || g.hands[0].length <= 1;
-      if (b.id === "draw") { b.text = pend ? `抽 ${pend} 張` : "抽牌"; b.disabled = !this.canAct(); }
+      if (b.id === "draw") { const mine = g.currentPlayer === 0; b.text = mine && g.pendingSkip ? `停 ${g.pendingSkip} 回合` : mine && g.drawnCard ? "不出" : pend ? `抽 ${pend} 張` : "抽牌"; b.disabled = !this.canAct(); }
       if (b.id === "uno") {
         const p = g.unoPending, other = p != null && p !== 0, waiting = other && unoLeft > 0;
         b.disabled = g.gameOver || waiting;                                           // 對方還在 2 秒緩衝期：不能抓
@@ -2996,10 +3414,11 @@ class RenderMixin {
     this.handPos = {};
     if (n === 0) { this.handLayout = null; return; }
 
+    const k = A.bigHand ? HAND_SCALE : 1, cw = Math.round(CW * k), ch = Math.round(CH * k);
     const ax0 = 232, ax1 = W - 244;
-    const step = n === 1 ? 0 : Math.min(CW + 16, (ax1 - ax0 - CW) / (n - 1));
-    const x0 = (ax0 + ax1) / 2 - (CW + step * (n - 1)) / 2;
-    const base = 550;
+    const step = n === 1 ? 0 : Math.min(cw + 16, (ax1 - ax0 - cw) / (n - 1));
+    const x0 = (ax0 + ax1) / 2 - (cw + step * (n - 1)) / 2;
+    const base = A.bigHand ? H - ch - 14 : 550;
 
     const order = [];
     for (let i = 0; i < n; i++) if (i !== this.selectedIdx) order.push(i);
@@ -3016,25 +3435,38 @@ class RenderMixin {
           if (isSelected) { y = base - 46; glow = T.GOLD; }
         } else dim = 0.5;
       }
-      drawCard(ctx, x, y, CW, CH, card, dim, glow);
+      const jump = !myTurn && (this.online || !this.anims.length) && !this.modal && g.canJumpIn && g.canJumpIn(0, card);
+      if (jump) { y = base - 28; glow = T.GOLD; }
+      drawCard(ctx, x, y, cw, ch, card, dim, glow);
+      if (jump) {
+        const bx = x + Math.min(cw, step || cw) / 2;
+        rrect(ctx, bx - 34, y - 30, bx + 34, y - 4, 8, T.SHU, T.GOLD, 2);
+        text2(ctx, bx, y - 17, "搶出！", 15, "#ffffff", null);
+      }
 
       if (isSelected) {
-        const bx = x + CW / 2;
+        const bx = x + cw / 2;
         const by = y - 22;
         rrect(ctx, bx - 62, by - 14, bx + 62, by + 14, 7, "#1a120b", T.GOLD, 1.8);
         text2(ctx, bx, by, "再點一次出牌", 14, T.GOLD, null);
       }
 
       if (this.flashIdx === i && this.flashTimer > 0) {
-        if (this.flashTimer % 2 === 0) rrect(ctx, x - 4, y - 4, x + CW + 4, y + CH + 4, 10, null, T.SHU, 4);
+        if (this.flashTimer % 2 === 0) rrect(ctx, x - 4, y - 4, x + cw + 4, y + ch + 4, 10, null, T.SHU, 4);
         this.flashTimer--;
       }
       this.handPos[i] = [x, y];
     }
-    this.handLayout = [x0, step, n, CW, base, CH];
+    this.handLayout = [x0, step, n, cw, base, ch];
   }
 
   renderModal(now) {
+    if (this.modal === "solorules" || this.modal === "tracks") {        // 全畫面的子頁面
+      ctx.fillStyle = "rgba(12,10,9,0.97)"; ctx.fillRect(0, 0, W, H);
+      if (this.modal === "solorules") this.drawSoloRules(); else this.drawTracks();
+      this.ovBtns.forEach(b => this.drawButton(b));
+      return;
+    }
     if (this.modal === "online" || this.modal === "lobby" || this.modal === "netinfo") {   // 多人連線：整頁場景
       (this.modal === "online" ? drawOnlineMenu : this.modal === "lobby" ? drawLobby : drawNetInfo)(ctx, this, now);
       this.ovBtns.forEach(b => this.drawButton(b));
@@ -3044,10 +3476,11 @@ class RenderMixin {
     ctx.fillRect(0, 0, W, H);
 
     let mw = 560, mh = 520, title = "", border = T.GOLD;
-    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v4.2.0"; }
+    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v4.3.0"; }
     else if (this.modal === "notice") { mw = 500; mh = 270; title = "多人連線"; }
     else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "返回主選單"; border = T.SHU; }
     else if (this.modal === "color") { mw = 600; mh = 300; title = "選擇下一個顏色"; }
+    else if (this.modal === "swap") { mw = 640; mh = 300; title = "7 換牌：和誰交換手牌？"; }
     else if (this.modal === "settings") { mw = 600; mh = 650; title = "設定與和風主題"; }
     else if (this.modal === "result") {
       const mv = this.matchResultView(), sv = this.seriesResultView();
@@ -3070,12 +3503,12 @@ class RenderMixin {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x1 + 42, y1 + 78); ctx.lineTo(x2 - 42, y1 + 78); ctx.stroke();
       const logs = [
-        "◆ 多人：斷線重連、連續對戰 1～5 場，並計入戰績",
-        "◆ 單機累計賽（100 / 200 / 500 分）與戰績畫面",
-        "◆ 新演出：+2/+4 抽牌撞擊、迴轉箭頭、變色暈開、UNO 蓋章；按鈕有按下回饋",
-        "◆ 困難模式大改版：記牌、鎖色、聯手針對你",
-        "◆ 困難模式電腦開局多一張變色牌（和奶龍模式對稱）",
-        "◆ 房間設定、色盲輔助、新手教學、UNO 兩秒規則（v4.1）"
+        "◆ 房規（單機與多人）：連 ban、換牌、搶出、快速模式等",
+        "◆ 困難模式調降難度，電腦抽完牌要下一輪才能出",
+        "◆ 對局專屬配樂、可選曲、音色更柔和；手牌大小可調",
+        "◆ 多人斷線重連、連續對戰；單機累計賽與戰績（v4.2）",
+        "◆ 特效：抽牌撞擊、迴轉、變色、UNO 蓋章（v4.2）",
+        "◆ 房間設定、色盲輔助、新手教學（v4.1）"
       ];
       logs.forEach((line, i) => {
         text2(ctx, x1 + 46, y1 + 118 + i * 37, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
@@ -3093,7 +3526,7 @@ class RenderMixin {
       ["red", "yellow", "green", "blue"].forEach((c, i) => text2(ctx, xs[i], H / 2 + 58, ZH_COLOR[c], 18, T.PAPER, null));
     } else if (this.modal === "settings") {
       text2(ctx, W / 2, y1 + 92, "和風古箏背景音樂（BGM）", 20, T.MUTED, null, "center", UI_FONT, "normal");
-      text2(ctx, W / 2 + 100, y1 + 142, String(sfx.bgmVolume), 38, sfx.bgmEnabled ? T.GOLD : T.MUTED, null, "center", TITLE_FONT);
+      text2(ctx, W / 2, y1 + 142, String(sfx.bgmVolume), 38, sfx.bgmEnabled ? T.GOLD : T.MUTED, null, "center", TITLE_FONT);
       text2(ctx, W / 2, y1 + 220, "和風操作音效音量", 20, T.MUTED, null, "center", UI_FONT, "normal");
       text2(ctx, W / 2, y1 + 270, String(sfx.volume), 38, T.GOLD, null, "center", TITLE_FONT);
       text2(ctx, W / 2, y1 + 346, "牌桌和風主題", 20, T.MUTED, null, "center", UI_FONT, "normal");
@@ -3203,12 +3636,15 @@ class NetGame extends UNOGame {
     const prev = this.discardPile[this.discardPile.length - 1], top = new Card(s.top.color, s.top.value);
     this.discardPile = prev ? [prev, top] : [top];   // 保留上一張，動畫期間牌堆才不會空掉
     const a = s.lastAction;
-    this.lastAction = a ? { kind: a.kind, player: slotOf(a.player), card: a.card ? new Card(a.card.color, a.card.value) : null, count: a.count, pen: !!a.pen } : null;
+    this.lastAction = a ? { kind: a.kind, player: slotOf(a.player), card: a.card ? new Card(a.card.color, a.card.value) : null, count: a.count, pen: !!a.pen, jump: !!a.jump, swap: a.swap ? a.swap.map(slotOf) : null, rotate: a.rotate || 0 } : null;
     this.drawPile = new Array(s.drawCount).fill(null);
     this.currentColor = s.currentColor; this.direction = s.direction;
     this.currentPlayer = slotOf(s.currentPlayer);
     this.pendingDraw = s.pendingDraw; this.mustDraw = s.pendingDraw > 0;
     this.message = s.message; this.unoPending = slotOf(s.unoPending);
+    this.rules = { ...this.rules, ...(s.rules || {}) };
+    this.pendingSkip = s.pendingSkip || 0;
+    this.drawnCard = s.drawn ? this.hands[0].find((c) => c.color === s.drawn.color && c.value === s.drawn.value) || null : null;
     this._unoUntil = s.unoLeft != null ? Date.now() + s.unoLeft : 0;
     this.gameOver = s.gameOver; this.winner = slotOf(s.winner);
     // 多人連續對戰：把伺服器座位順序的資料轉成畫面位置（slot）
@@ -3239,7 +3675,7 @@ class NetGame extends UNOGame {
 // 多人模式：把遊戲狀態轉成「某個座位看得到的視角」（只含自己的手牌，對手只有張數）
 const pub = (c) => ({ color: c.color, value: c.value });
 
-const act = (a) => (a && (a.kind === 'play' ? { kind: 'play', player: a.player, card: pub(a.card) } : { kind: 'draw', player: a.player, count: a.count, pen: !!a.pen }));
+const act = (a) => (a && (a.kind === 'play' ? { kind: 'play', player: a.player, card: pub(a.card), jump: !!a.jump, swap: a.swap || null, rotate: a.rotate || 0 } : { kind: a.kind, player: a.player, count: a.count, pen: !!a.pen }));
 
 function snapshotFor(game, seat) {
   return {
@@ -3256,6 +3692,9 @@ function snapshotFor(game, seat) {
     drawCount: game.drawPile.length,
     message: game.message,
     unoPending: game.unoPending,
+    rules: game.rules,
+    pendingSkip: game.pendingSkip,
+    drawn: seat === game.currentPlayer && game.drawnCard ? pub(game.drawnCard) : null,
     gameOver: game.gameOver,
     winner: game.winner,
   };
@@ -3276,11 +3715,11 @@ const NEXT_GAME_DELAY = 8000;        // 連續對戰：一場結束後幾毫秒�
 const newToken = () => Array.from({ length: 12 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
 
 class Room {
-  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT, botReact = null, awayGrace = AWAY_GRACE, emptyClose = EMPTY_CLOSE, nextGameDelay = NEXT_GAME_DELAY } = {}) {
+  constructor(code, send, { botDelay = BOT_DELAY, unoGrace = UNO_GRACE, turnLimit = TURN_LIMIT, botReact = null, awayGrace = AWAY_GRACE, emptyClose = EMPTY_CLOSE, nextGameDelay = NEXT_GAME_DELAY, jumpDelay = 1100 } = {}) {
     this.code = code; this.send = send;
     this.botDelay = botDelay; this.unoGrace = unoGrace; this.botReact = botReact;
-    this.awayGrace = awayGrace; this.emptyClose = emptyClose; this.nextGameDelay = nextGameDelay;
-    this.settings = { turnLimit, fillBots: true, games: 1 };   // 房主可調：回合秒數（0 = 不限）、是否補電腦、連續幾場（1～5）
+    this.awayGrace = awayGrace; this.emptyClose = emptyClose; this.nextGameDelay = nextGameDelay; this.jumpDelay = jumpDelay; this.jumpTop = null;
+    this.settings = { turnLimit, fillBots: true, games: 1, rules: { ...DEFAULT_RULES } };   // 房主可調：回合秒數（0 = 不限）、是否補電腦、連續幾場（1～5）
     this.seats = Array.from({ length: 4 }, () => null); // { name, clientId, bot }
     this.hostId = null; this.game = null; this.timers = new Set();
     this.seq = 0; this.lastSeen = null; this.evId = 0; this.ev = null;
@@ -3389,12 +3828,13 @@ class Room {
     if (this.seats.length < 2) { this.seats = this.seats.concat(Array(4 - this.seats.length).fill(null)); return this.err(clientId, '至少需要 2 位玩家，或開啟「電腦補位」'); }
     this.seats.forEach((s) => { if (s && s.awayTimer) { clearTimeout(s.awayTimer); this.timers.delete(s.awayTimer); s.awayTimer = null; } });   // 開局後座位保留到重連為止
     const humans = this.seats.flatMap((s, i) => (s.bot || s.away ? [] : [i]));                 // 離線者先由電腦代打，重連後再換回真人
-    this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name) });
+    this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name), rules: { ...this.settings.rules } });
     this.game.unoGraceMs = this.unoGrace;                              // 規則層與房間用同一個緩衝時間
     this.seq = 0; this.lastSeen = null; this.ev = null; this.timeouts = [0, 0, 0, 0];
     this.series = { total: this.settings.games, played: 0, wins: this.seats.map(() => 0), points: this.seats.map(() => 0), over: false, champion: -1 };
     this.round = null; this.clearSeriesTimers();
     this.game.start();
+    if (ruleSummary(this.settings.rules)) this.game.message = `遊戲開始！房規：${ruleSummary(this.settings.rules)}`;
     this.advance();
   }
 
@@ -3419,8 +3859,9 @@ class Room {
       }
     }
     if (!sr || sr.over) { this.idleTimer = this.later(IDLE_AFTER_END, () => this.close()); return; }
-    this.nextAt = Date.now() + this.nextGameDelay;
-    this.nextTimer = this.later(this.nextGameDelay, () => this.startNext());
+    const wait = Math.round(this.nextGameDelay * (this.settings.rules.fast ? 0.5 : 1));
+    this.nextAt = Date.now() + wait;
+    this.nextTimer = this.later(wait, () => this.startNext());
   }
 
   // 房主按「馬上開始」：不用等倒數，立刻開下一場（只有房主能按）
@@ -3438,11 +3879,12 @@ class Room {
     if (!this.game || !this.game.gameOver || !sr || sr.over || this.closed) return;
     if (!this.seats.some((s) => s && s.clientId)) return this.afterEmpty();
     const humans = this.seats.flatMap((s, i) => (s && !s.bot && !s.away && s.clientId ? [i] : []));
-    this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name) });
+    this.game = new UNOGame(this.seats.length, 'normal', { humans, names: this.seats.map((s) => s.name), rules: { ...this.settings.rules } });
     this.game.unoGraceMs = this.unoGrace;
     this.lastSeen = null; this.ev = null; this.round = null;
     this.seats.forEach((s, i) => { if (s && !s.bot) this.timeouts[i] = 0; });
     this.game.start();
+    if (ruleSummary(this.settings.rules)) this.game.message = `遊戲開始！房規：${ruleSummary(this.settings.rules)}`;
     this.advance();
   }
 
@@ -3465,12 +3907,18 @@ class Room {
   }
 
   // ---- 玩家指令 ----
-  play(clientId, idx, color) {
+  play(clientId, idx, color, target) {
     const g = this.checkTurn(clientId); if (!g) return;
     const seat = this.seatOf(clientId), card = g.hands[seat][idx];
     if (!card) return this.err(clientId, '無效的牌');
     if (card.isWild() && !COLORS.includes(color)) return this.err(clientId, '請指定顏色');
-    if (!g.playCard(seat, idx, card.isWild() ? color : null)) return this.advance();
+    if (!g.playCard(seat, idx, card.isWild() ? color : null, target)) return this.advance();
+    this.afterPlay(seat);
+  }
+
+  // 出牌（含搶出）之後的共同處理
+  afterPlay(seat) {
+    const g = this.game;
     this.timeouts[seat] = 0;
     if (!g.gameOver && g.hands[seat].length === 1) {
       g.unoPending = seat; g.unoSince = Date.now();
@@ -3478,6 +3926,33 @@ class Room {
     }
     this.advance();
   }
+
+  // 搶出：不用等輪到自己；先送到伺服器的人搶到
+  jump(clientId, idx, target) {
+    const g = this.game, seat = this.seatOf(clientId);
+    if (!g || g.gameOver || seat < 0 || !g.humans.has(seat)) return;
+    if (!g.jumpIn(seat, idx, target)) return this.err(clientId, '慢了一步，搶不到了');
+    this.afterPlay(seat);
+  }
+
+  // 電腦也會搶出，但故意慢一點，讓真人有機會先搶
+  scheduleBotJump() {
+    const g = this.game;
+    if (!g || !g.rules.jumpIn || g.gameOver) return;
+    const top = g.topCard();
+    if (this.jumpTop === top) return;
+    this.jumpTop = top;
+    for (let seat = 0; seat < this.seats.length; seat++) {
+      if (g.isHuman(seat) || seat === g.currentPlayer || !g.hands[seat].some((c) => g.canJumpIn(seat, c)) || Math.random() > 0.6) continue;
+      this.later(this.jumpDelay + Math.random() * this.jumpDelay, () => {
+        if (g !== this.game || g.gameOver || g.topCard() !== top || g.isHuman(seat)) return;
+        const i = g.hands[seat].findIndex((c) => g.canJumpIn(seat, c));
+        if (i >= 0 && g.jumpIn(seat, i)) this.afterPlay(seat);
+      });
+      break;
+    }
+  }
+
 
   draw(clientId) {
     const g = this.checkTurn(clientId); if (!g) return;
@@ -3543,9 +4018,10 @@ class Room {
     if (g.gameOver) this.onGameOver();
     this.broadcastState();
     if (g.gameOver) return;
+    this.scheduleBotJump();
     if (!g.isHuman(g.currentPlayer)) {
       const seat = g.currentPlayer;
-      this.later(this.botDelay, () => {
+      this.later(this.botDelay * (g.rules.fast ? 0.45 : 1), () => {
         if (g.gameOver || g.currentPlayer !== seat || g.isHuman(seat)) return;
         g.aiPlay(seat);
         this.advance();
@@ -3560,7 +4036,11 @@ class Room {
     if (++this.timeouts[seat] >= MAX_TIMEOUTS) {        // 連續超時：電腦接手（人仍可觀戰）
       this.seats[seat].bot = true; g.humans.delete(seat);
       g.message = `${name} 連續超時，由電腦接手`;
-    } else { g.playerDraw(seat); g.message = `${name} 超時，自動抽牌`; }
+    } else {
+      g.playerDraw(seat);
+      if (g.currentPlayer === seat && g.drawnCard) g.playerDraw(seat);       // 超時：抽到能出的牌也視為不出
+      g.message = `${name} 超時，自動抽牌`;
+    }
     this.advance();
   }
 
@@ -3572,6 +4052,11 @@ class Room {
     if ([0, 15000, 30000, 60000].includes(m.turnLimit)) this.settings.turnLimit = m.turnLimit;
     if (typeof m.fillBots === 'boolean') this.settings.fillBots = m.fillBots;
     if ([1, 2, 3, 4, 5].includes(m.games)) this.settings.games = m.games;
+    if (m.rules && typeof m.rules === 'object') {                        // 進階選項（房規）：只接受認得的開關
+      const next = { ...this.settings.rules };
+      for (const k of Object.keys(DEFAULT_RULES)) if (typeof m.rules[k] === 'boolean') next[k] = m.rules[k];
+      this.settings.rules = next;
+    }
     if (this.game) return;                         // 結束畫面：等回到房間後再廣播
     this.broadcastLobby();
   }
@@ -3657,7 +4142,8 @@ function createHub(roomOpts = {}, { codeFn = null } = {}) {   // codeFn：P2P �
           }
           case 'next': room?.skipWait(id); break;       // 連續對戰：房主跳過場間倒數
           case 'start': room?.start(id); break;
-          case 'play': if (Number.isInteger(m.idx)) room?.play(id, m.idx, m.color); break;
+          case 'play': if (Number.isInteger(m.idx)) room?.play(id, m.idx, m.color, m.target); break;
+          case 'jump': if (Number.isInteger(m.idx)) room?.jump(id, m.idx, m.target); break;   // 搶出
           case 'draw': room?.draw(id); break;
           case 'uno': room?.uno(id); break;
           case 'emote': room?.emote(id, m.id); break;
@@ -3948,7 +4434,7 @@ class OnlineMixin {
 
   leaveOnline() {
     const net = this.net;
-    this.stopReconnect(); this.session = null; this.clearSession();
+    this.stopReconnect(); this.session = null; this.clearSession(); this.rulesOpen = false;
     this.net = null; this.online = false; this.lobby = null; this.roomCode = '';
     this.connecting = false; this.resultShown = false; this.autoSort = false; this.seatT = {}; this.toast = null;
     if (net) { net.send({ t: 'leave' }); net.close(); }
@@ -4072,6 +4558,8 @@ class OnlineMixin {
       this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, hint: '至少需要 2 位玩家，或開啟「電腦補位」', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
     }
     this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
+    this.ovBtns.push({ cx: W - 130, cy: 62, w: 196, h: 54, text: '進階選項', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.rulesOpen = true; this.showLobby(); } });
+    if (this.rulesOpen) this.buildRuleBtns(host, st.rules || {});
   }
 
   // 複製：誠實回報結果；自動複製失敗時改開「可選取代碼」的視窗
@@ -4112,12 +4600,13 @@ class OnlineMixin {
     this.nextAt = s.nextMs != null ? performance.now() + s.nextMs : 0;
     const myDraw = !fresh && s.seq !== this.lastSeq && s.lastAction && s.lastAction.kind === 'draw' && s.lastAction.player === s.seat;
     if (this.autoSort && !myDraw) g.sortHand(0);   // 自己抽牌：等動畫播完再理牌
-    if (!fresh && this.modal === 'color' && handKey() !== keyBefore) { this.modal = null; this.ovBtns = []; this.selectedIdx = null; }   // 選色時手牌被改動 → 取消，避免選到錯的牌
+    if (!fresh && this.modal === 'color' && handKey() !== keyBefore) { this.modal = null; this.ovBtns = []; this.selectedIdx = null; }
+    if (!fresh && this.modal === 'swap' && handKey() !== keyBefore) { this.modal = null; this.ovBtns = []; this.selectedIdx = null; }   // 選色時手牌被改動 → 取消，避免選到錯的牌
     this.turnDeadline = !s.gameOver && g.currentPlayer === 0 && s.turnMs != null ? performance.now() + s.turnMs : 0;
     if (fresh) {
       this.clearGameTimers();
       this.game = g; this.screen = 'game'; this.modal = null; this.busy = false;
-      this.selectedIdx = null; this.anims = []; this.popups = []; this.parts = []; this.ovBtns = [];
+      this.selectedIdx = null; this.anims = []; this.popups = []; this.parts = []; this.ovBtns = []; this.rulesOpen = false;
       this.holdTop = false; this.ovColor = null; this.ovHide = null; this.pendingStart = null;
       this.emoteMenuOpen = false; this.emotes = []; this.resultShown = false; this.autoSort = false;
       this.lastSeq = s.seq; this.lastEv = s.ev ? s.ev.id : 0;
@@ -4130,7 +4619,7 @@ class OnlineMixin {
     }
     if (g.gameOver && !this.resultShown) {
       this.resultShown = true; this.busy = true; this.turnDeadline = 0;
-      this.aiTimer = setTimeout(() => this.showResult(), 750);   // 等最後一張牌的動畫播完
+      this.aiTimer = setTimeout(() => this.showResult(), 750 * this.pace());   // 等最後一張牌的動畫播完
     }
   }
 
@@ -4151,7 +4640,7 @@ class OnlineMixin {
     else if (ev.type === 'penalty') { sfx.play('error'); this.addPopup(me ? '忘喊 UNO！' : `${g.nameOf(who)} 忘喊 UNO`, T.SHU, 60); }
   }
 
-  onlinePlay(idx, color) {
+  onlinePlay(idx, color, target = null, jump = false) {
     // 本機手牌可能已「理牌」，順序和伺服器不同：用牌面找出伺服器端的索引再送出
     const g = this.game, card = g.hands[0][idx];
     const sIdx = card ? g.serverHand.findIndex((c) => c.color === card.color && c.value === card.value) : -1;
@@ -4159,7 +4648,8 @@ class OnlineMixin {
     const pos = this.handPos[idx] || [W / 2 - CW / 2, 540];
     this.pendingStart = [pos[0] + CW / 2, pos[1] + CH / 2];   // 動畫從被點的那張牌飛出
     this.selectedIdx = null;
-    if (this.net) this.net.send({ t: 'play', idx: sIdx, color });
+    const serverTarget = target == null ? null : g.serverIdx(target);       // 畫面位置 → 伺服器座位
+    if (this.net) this.net.send(jump ? { t: 'jump', idx: sIdx, target: serverTarget } : { t: 'play', idx: sIdx, color, target: serverTarget });
   }
 
   // 結算畫面「回到房間」：回到大廳等房主再開一局
@@ -4171,6 +4661,15 @@ class OnlineMixin {
     this.resultShown = false; this.autoSort = false; this.turnDeadline = 0;
     this.buildModeButtons();
     this.net.send({ t: 'back' });
+  }
+
+  // 大廳「進階選項」：房規開關（只有房主能改，其他人只能看）
+  buildRuleBtns(host, rules) {
+    const on = (k) => (k === 'stack' ? rules[k] !== false : !!rules[k]);
+    this.ovBtns = [
+      ...RULE_LIST.map((r, i) => ({ cx: W / 2 + (i % 2 ? 275 : -275), cy: 156 + Math.floor(i / 2) * 104, w: 480, h: 54, text: `${r.label}：${on(r.key) ? '開' : '關'}`, style: on(r.key) ? 'solid' : 'ghost', color: '#2b6e58', px: 21, disabled: !host, hint: '只有房主可以調整', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'settings', rules: { [r.key]: !on(r.key) } }); } })),
+      { cx: W / 2, cy: 600, w: 220, h: 56, text: '完成', style: 'solid', color: T.SHU, px: 23, cmd: () => { sfx.play('click'); this.rulesOpen = false; this.showLobby(); } }
+    ];
   }
 
   onNetClose() {
@@ -4581,6 +5080,7 @@ class UNOApp {
     this.emoteCdUntil = 0;
     this.initMatch();
     this.initNet();
+    this.soloRules = loadSoloRules();
     this.showMainMenu();
     this.openChangelog();
     requestAnimationFrame(() => this.loop());
@@ -4606,6 +5106,9 @@ class UNOApp {
     else if (this.modal === "result") this.buildResultBtns();
     else if (this.modal === "difficulty") this.showDifficultySelect();
     else if (this.modal === "stats") this.openStats();
+    else if (this.modal === "swap") { this.modal = null; this.ovBtns = []; }
+    else if (this.modal === "solorules") this.openSoloRules();
+    else if (this.modal === "tracks") this.openTracks();
     else if (this.modal === "online") this.showOnlineMenu();
     else if (this.modal === "lobby") this.showLobby();
     else if (this.modal === "netinfo") this.showNetInfo(this.netNotice);
@@ -4614,6 +5117,7 @@ class UNOApp {
   clearGameTimers() {
     if (this.unoTimer) { clearTimeout(this.unoTimer); this.unoTimer = null; }
     if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
     if (this.turnTimer) { clearTimeout(this.turnTimer); this.turnTimer = null; }
     this.turnDeadline = 0;
   }
@@ -4656,7 +5160,7 @@ class UNOApp {
   }
 }
 
-applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin);
+applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin);
 
 // ===== js/main.js =====
 // 進入點：建立 app、綁定縮放與輸入事件

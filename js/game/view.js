@@ -1,7 +1,7 @@
 // 多人模式：把遊戲狀態轉成「某個座位看得到的視角」（只含自己的手牌，對手只有張數）
 const pub = (c) => ({ color: c.color, value: c.value });
 
-const act = (a) => (a && (a.kind === 'play' ? { kind: 'play', player: a.player, card: pub(a.card) } : { kind: 'draw', player: a.player, count: a.count, pen: !!a.pen }));
+const act = (a) => (a && (a.kind === 'play' ? { kind: 'play', player: a.player, card: pub(a.card), jump: !!a.jump, swap: a.swap || null, rotate: a.rotate || 0 } : { kind: a.kind, player: a.player, count: a.count, pen: !!a.pen }));
 
 export function snapshotFor(game, seat) {
   return {
@@ -18,6 +18,9 @@ export function snapshotFor(game, seat) {
     drawCount: game.drawPile.length,
     message: game.message,
     unoPending: game.unoPending,
+    rules: game.rules,
+    pendingSkip: game.pendingSkip,
+    drawn: seat === game.currentPlayer && game.drawnCard ? pub(game.drawnCard) : null,
     gameOver: game.gameOver,
     winner: game.winner,
   };

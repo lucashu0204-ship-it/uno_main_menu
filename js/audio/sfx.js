@@ -1,5 +1,8 @@
 // 音效與配樂：操作音效為木質、紙牌的輕柔聲音；背景音樂見 music.js
 import { Music } from './music.js';
+import { programFor } from './score.js';
+
+const savedTrack = (k) => { try { return localStorage.getItem(k) || 'loop'; } catch { return 'loop'; } };
 import { midi } from './score.js';
 
 export class SoundEngine {
@@ -7,6 +10,7 @@ export class SoundEngine {
     this.ctx = null; this.music = null; this.sfxOut = null;
     this.voiceOut = null; this.voiceBuffers = new Map(); this.voiceLoad = null;
     this.volume = 12; this._bgmVolume = 10; this.bgmEnabled = true;
+    this.scene = 'menu'; this.menuTrack = savedTrack('uno_track_menu'); this.gameTrack = savedTrack('uno_track_game');
   }
   get bgmVolume() { return this._bgmVolume; }
   set bgmVolume(v) { this._bgmVolume = v; this.applyMusicVolume(); }
@@ -29,7 +33,15 @@ export class SoundEngine {
     if (this.bgmEnabled && this.music && !this.music.timer) this.startBGM();
   }
   applyMusicVolume() { if (this.music) this.music.setVolume(this.bgmEnabled ? Math.pow(this._bgmVolume / 20, 1.6) * 1.6 : 0); }
-  startBGM() { if (!this.music) return; this.applyMusicVolume(); this.music.start(); }
+  startBGM() { if (!this.music) return; this.applyProgram(); this.applyMusicVolume(); this.music.start(); }
+  // 主選單和對局用不同的曲子
+  applyProgram() { if (this.music) this.music.setProgram(programFor(this.scene, this.menuTrack, this.gameTrack)); }
+  setScene(scene) { if (scene !== this.scene) { this.scene = scene; this.applyProgram(); } }
+  setTrack(kind, choice) {
+    if (kind === 'game') this.gameTrack = choice; else this.menuTrack = choice;
+    try { localStorage.setItem(kind === 'game' ? 'uno_track_game' : 'uno_track_menu', choice); } catch { /* 無儲存空間 */ }
+    this.applyProgram();
+  }
   stopBGM() { if (this.music) { this.music.setVolume(0); this.music.stop(); } }
   toggleBGM() {
     this.bgmEnabled = !this.bgmEnabled;

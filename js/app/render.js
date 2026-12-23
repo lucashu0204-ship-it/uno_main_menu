@@ -1,6 +1,6 @@
 // 主迴圈與各畫面繪製
 import { drawBtn } from '../render/buttons.js';
-import { A } from '../config/access.js';
+import { A, HAND_SCALE } from '../config/access.js';
 import { drawColorMark } from '../render/cards.js';
 import { drawLobby, drawNetInfo, drawOnlineMenu, drawRanking, seatColor, drawAvatar } from '../render/lobbyUI.js';
 import { drawAmbient } from '../render/ambient.js';
@@ -19,6 +19,8 @@ import { STATS, statsRate } from '../config/stats.js';
 export class RenderMixin {
   loop() {
     const now = performance.now();
+    this.captureFade(now);
+    sfx.setScene(this.modal === "tracks" && this.previewScene ? this.previewScene : (this.screen === "game" ? "game" : "menu"));
     ctx.clearRect(0, 0, W, H);
     drawWashiBg(ctx);
     drawAmbient(ctx, now);
@@ -129,7 +131,7 @@ export class RenderMixin {
     ctx.fillStyle = T.SHU; ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(lx, ly, 127, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     text2(ctx, lx, ly, "UNO", 96, "#f4d35e", "#3b0a10", "center", TITLE_FONT);
-    text2(ctx, lx, 355, "和風茶室版 v4.2.0", 26, T.PAPER, null);
+    text2(ctx, lx, 355, "和風茶室版 v4.3.0", 26, T.PAPER, null);
     text2(ctx, lx, 390, "房間設定 · 色盲輔助 · 新手教學", 16, T.MUTED, null, "center", UI_FONT, "normal");
     this.btns.forEach(b => this.drawButton(b));
   }
@@ -164,7 +166,7 @@ export class RenderMixin {
     let tt = "", tc = T.PAPER;
     if (g.gameOver) tt = `${diffLabel} · 對局結束`;
     else if (g.currentPlayer === 0) {
-      let base = `${diffLabel} · ` + (g.mustDraw && g.pendingDraw ? `你的回合（需抽 ${g.pendingDraw} 張或疊加）` : "你的回合");
+      let base = `${diffLabel} · ` + (g.pendingSkip ? `你的回合（出「跳過」接，或停 ${g.pendingSkip} 回合）` : g.drawnCard ? "你的回合（抽到的牌可以直接出）" : g.mustDraw && g.pendingDraw ? `你的回合（需抽 ${g.pendingDraw} 張${g.rules && g.rules.stack === false ? "" : "或疊加"}）` : "你的回合");
       if ((g.difficulty === "hard" || g.difficulty === "online") && this.turnDeadline > 0) {
         const sec = Math.max(0, Math.ceil((this.turnDeadline - now) / 1000));
         base += `（${sec}s）`;
@@ -200,13 +202,13 @@ export class RenderMixin {
       this.drawOpponent(p, Math.max(cnt, 0), g.currentPlayer === p && !g.gameOver);
       if (so) ctx.restore();
     }
-    if (g.mustDraw && g.pendingDraw > 0 && g.currentPlayer > 0 && !g.gameOver) {      // 還在疊加：受罰的人旁邊顯示目前要吃幾張
+    if (((g.mustDraw && g.pendingDraw > 0) || g.pendingSkip > 0) && g.currentPlayer > 0 && !g.gameOver) {      // 還在疊加：受罰的人旁邊顯示目前要吃幾張
       const [px, py] = getOppPos()[g.currentPlayer], bx = px + PANEL_W / 2 - 4, by = py - PANEL_H / 2 - 2, pulse = 1 + 0.08 * Math.sin(now / 160);
       ctx.save(); ctx.translate(bx, by); ctx.scale(pulse, pulse);
       ctx.fillStyle = T.SHU; ctx.strokeStyle = T.GOLD; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
-      text2(ctx, bx, by, `+${g.pendingDraw}`, 20, "#ffffff", null, "center", TITLE_FONT);
+      text2(ctx, bx, by, g.pendingSkip > 0 ? `ban${g.pendingSkip}` : `+${g.pendingDraw}`, g.pendingSkip > 0 ? 16 : 20, "#ffffff", null, "center", TITLE_FONT);
     }
 
     const [dx, dy] = getDrawC();
@@ -231,8 +233,9 @@ export class RenderMixin {
     if (pile.length >= 1) drawCard(ctx, cx - TABLE_CW / 2, cy - TABLE_CH / 2, TABLE_CW, TABLE_CH, pile[pile.length - 1]);
     text2(ctx, cx, cy + TABLE_CH / 2 + 28, "棄牌堆", 19, T.PAPER, null, "center", UI_FONT, "normal");
 
-    rrect(ctx, W / 2 - 330, 476, W / 2 + 330, 522, 10, T.WOOD, T.GOLD_DARK, 1.8);
-    text2(ctx, W / 2, 499, g.message, 21, T.PAPER, null, "center", UI_FONT, "normal");
+    const my = A.bigHand ? -36 : 0;                                   // 大手牌：訊息列往上讓位
+    rrect(ctx, W / 2 - 330, 476 + my, W / 2 + 330, 522 + my, 10, T.WOOD, T.GOLD_DARK, 1.8);
+    text2(ctx, W / 2, 499 + my, g.message, 21, T.PAPER, null, "center", UI_FONT, "normal");
 
     // UNO 兩秒規則：剛剩 1 張的人有 2 秒可以先喊（期間不能被抓）；超過 2 秒才能被抓
     const unoNow = Date.now(), unoLeft = g.unoPending != null ? Math.max(0, g.unoUntil() - unoNow) : 0, unoSec = (unoLeft / 1000).toFixed(1);
@@ -261,7 +264,7 @@ export class RenderMixin {
     this.btns.forEach(b => {
       if (b.id === "full" || b.id === "settings" || b.id === "menu") b.disabled = false;
       if (b.id === "sort") b.disabled = g.gameOver || g.hands[0].length <= 1;
-      if (b.id === "draw") { b.text = pend ? `抽 ${pend} 張` : "抽牌"; b.disabled = !this.canAct(); }
+      if (b.id === "draw") { const mine = g.currentPlayer === 0; b.text = mine && g.pendingSkip ? `停 ${g.pendingSkip} 回合` : mine && g.drawnCard ? "不出" : pend ? `抽 ${pend} 張` : "抽牌"; b.disabled = !this.canAct(); }
       if (b.id === "uno") {
         const p = g.unoPending, other = p != null && p !== 0, waiting = other && unoLeft > 0;
         b.disabled = g.gameOver || waiting;                                           // 對方還在 2 秒緩衝期：不能抓
@@ -321,10 +324,11 @@ export class RenderMixin {
     this.handPos = {};
     if (n === 0) { this.handLayout = null; return; }
 
+    const k = A.bigHand ? HAND_SCALE : 1, cw = Math.round(CW * k), ch = Math.round(CH * k);
     const ax0 = 232, ax1 = W - 244;
-    const step = n === 1 ? 0 : Math.min(CW + 16, (ax1 - ax0 - CW) / (n - 1));
-    const x0 = (ax0 + ax1) / 2 - (CW + step * (n - 1)) / 2;
-    const base = 550;
+    const step = n === 1 ? 0 : Math.min(cw + 16, (ax1 - ax0 - cw) / (n - 1));
+    const x0 = (ax0 + ax1) / 2 - (cw + step * (n - 1)) / 2;
+    const base = A.bigHand ? H - ch - 14 : 550;
 
     const order = [];
     for (let i = 0; i < n; i++) if (i !== this.selectedIdx) order.push(i);
@@ -341,25 +345,38 @@ export class RenderMixin {
           if (isSelected) { y = base - 46; glow = T.GOLD; }
         } else dim = 0.5;
       }
-      drawCard(ctx, x, y, CW, CH, card, dim, glow);
+      const jump = !myTurn && (this.online || !this.anims.length) && !this.modal && g.canJumpIn && g.canJumpIn(0, card);
+      if (jump) { y = base - 28; glow = T.GOLD; }
+      drawCard(ctx, x, y, cw, ch, card, dim, glow);
+      if (jump) {
+        const bx = x + Math.min(cw, step || cw) / 2;
+        rrect(ctx, bx - 34, y - 30, bx + 34, y - 4, 8, T.SHU, T.GOLD, 2);
+        text2(ctx, bx, y - 17, "搶出！", 15, "#ffffff", null);
+      }
 
       if (isSelected) {
-        const bx = x + CW / 2;
+        const bx = x + cw / 2;
         const by = y - 22;
         rrect(ctx, bx - 62, by - 14, bx + 62, by + 14, 7, "#1a120b", T.GOLD, 1.8);
         text2(ctx, bx, by, "再點一次出牌", 14, T.GOLD, null);
       }
 
       if (this.flashIdx === i && this.flashTimer > 0) {
-        if (this.flashTimer % 2 === 0) rrect(ctx, x - 4, y - 4, x + CW + 4, y + CH + 4, 10, null, T.SHU, 4);
+        if (this.flashTimer % 2 === 0) rrect(ctx, x - 4, y - 4, x + cw + 4, y + ch + 4, 10, null, T.SHU, 4);
         this.flashTimer--;
       }
       this.handPos[i] = [x, y];
     }
-    this.handLayout = [x0, step, n, CW, base, CH];
+    this.handLayout = [x0, step, n, cw, base, ch];
   }
 
   renderModal(now) {
+    if (this.modal === "solorules" || this.modal === "tracks") {        // 全畫面的子頁面
+      ctx.fillStyle = "rgba(12,10,9,0.97)"; ctx.fillRect(0, 0, W, H);
+      if (this.modal === "solorules") this.drawSoloRules(); else this.drawTracks();
+      this.ovBtns.forEach(b => this.drawButton(b));
+      return;
+    }
     if (this.modal === "online" || this.modal === "lobby" || this.modal === "netinfo") {   // 多人連線：整頁場景
       (this.modal === "online" ? drawOnlineMenu : this.modal === "lobby" ? drawLobby : drawNetInfo)(ctx, this, now);
       this.ovBtns.forEach(b => this.drawButton(b));
@@ -369,10 +386,11 @@ export class RenderMixin {
     ctx.fillRect(0, 0, W, H);
 
     let mw = 560, mh = 520, title = "", border = T.GOLD;
-    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v4.2.0"; }
+    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v4.3.0"; }
     else if (this.modal === "notice") { mw = 500; mh = 270; title = "多人連線"; }
     else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "返回主選單"; border = T.SHU; }
     else if (this.modal === "color") { mw = 600; mh = 300; title = "選擇下一個顏色"; }
+    else if (this.modal === "swap") { mw = 640; mh = 300; title = "7 換牌：和誰交換手牌？"; }
     else if (this.modal === "settings") { mw = 600; mh = 650; title = "設定與和風主題"; }
     else if (this.modal === "result") {
       const mv = this.matchResultView(), sv = this.seriesResultView();
@@ -395,12 +413,12 @@ export class RenderMixin {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x1 + 42, y1 + 78); ctx.lineTo(x2 - 42, y1 + 78); ctx.stroke();
       const logs = [
-        "◆ 多人：斷線重連、連續對戰 1～5 場，並計入戰績",
-        "◆ 單機累計賽（100 / 200 / 500 分）與戰績畫面",
-        "◆ 新演出：+2/+4 抽牌撞擊、迴轉箭頭、變色暈開、UNO 蓋章；按鈕有按下回饋",
-        "◆ 困難模式大改版：記牌、鎖色、聯手針對你",
-        "◆ 困難模式電腦開局多一張變色牌（和奶龍模式對稱）",
-        "◆ 房間設定、色盲輔助、新手教學、UNO 兩秒規則（v4.1）"
+        "◆ 房規（單機與多人）：連 ban、換牌、搶出、快速模式等",
+        "◆ 困難模式調降難度，電腦抽完牌要下一輪才能出",
+        "◆ 對局專屬配樂、可選曲、音色更柔和；手牌大小可調",
+        "◆ 多人斷線重連、連續對戰；單機累計賽與戰績（v4.2）",
+        "◆ 特效：抽牌撞擊、迴轉、變色、UNO 蓋章（v4.2）",
+        "◆ 房間設定、色盲輔助、新手教學（v4.1）"
       ];
       logs.forEach((line, i) => {
         text2(ctx, x1 + 46, y1 + 118 + i * 37, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
@@ -418,7 +436,7 @@ export class RenderMixin {
       ["red", "yellow", "green", "blue"].forEach((c, i) => text2(ctx, xs[i], H / 2 + 58, ZH_COLOR[c], 18, T.PAPER, null));
     } else if (this.modal === "settings") {
       text2(ctx, W / 2, y1 + 92, "和風古箏背景音樂（BGM）", 20, T.MUTED, null, "center", UI_FONT, "normal");
-      text2(ctx, W / 2 + 100, y1 + 142, String(sfx.bgmVolume), 38, sfx.bgmEnabled ? T.GOLD : T.MUTED, null, "center", TITLE_FONT);
+      text2(ctx, W / 2, y1 + 142, String(sfx.bgmVolume), 38, sfx.bgmEnabled ? T.GOLD : T.MUTED, null, "center", TITLE_FONT);
       text2(ctx, W / 2, y1 + 220, "和風操作音效音量", 20, T.MUTED, null, "center", UI_FONT, "normal");
       text2(ctx, W / 2, y1 + 270, String(sfx.volume), 38, T.GOLD, null, "center", TITLE_FONT);
       text2(ctx, W / 2, y1 + 346, "牌桌和風主題", 20, T.MUTED, null, "center", UI_FONT, "normal");

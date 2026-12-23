@@ -87,3 +87,48 @@ export function buildSection(sec) {
   for (const [b, name] of sec.chimes) bars[b].chimes.push(midi(name));
   return { ...sec, bars, melBeats: mel.map((b) => b.beats) };
 }
+
+// ---- 對局專用曲目（和主選單分開）：節奏平穩、琶音輕，打牌時不搶戲 ----
+export const GAME_SECTIONS = [
+  { // 對弈：D 陽音階，古箏，穩穩地走
+    name: '對弈', bpm: 80, pcs: 'DEGAB', lead: 'koto', level: 0.9,
+    melody: 'A4:1 D5:1 E5:1 D5:1 | B4:2 A4:2 | G4:1 A4:1 B4:1 D5:1 | E5:3 r:1 | G5:1 E5:1 D5:1 B4:1 | D5:2 E5:2 | B4:1 A4:1 G4:1 A4:1 | D4:3 r:1 | D5:1 E5:1 G5:2 | A5:1 G5:1 E5:2 | D5:1 B4:1 D5:1 E5:1 | B4:3 r:1 | A4:1 B4:1 D5:2 | E5:1 D5:1 B4:2 | A4:1 G4:1 E4:1 G4:1 | D4:3 r:1',
+    prog: 'D D G A G D E D D A D E A G E D',
+    chords: {
+      D: { bass: ['D2', 'A2'], pad: ['D3', 'A3', 'E4'], arp: ['D4', 'A4', 'E5', 'A4'] }, G: { bass: ['G2', 'D3'], pad: ['G3', 'D4', 'A4'], arp: ['G4', 'D5', 'A4', 'D5'] },
+      A: { bass: ['A2', 'E3'], pad: ['A3', 'E4', 'B4'], arp: ['A3', 'E4', 'B4', 'E4'] }, E: { bass: ['E2', 'B2'], pad: ['E3', 'B3', 'G4'], arp: ['E4', 'B4', 'G4', 'B4'] },
+    },
+    bassStyle: 'rf', arp: { step: 1, pattern: [0, 1, 2, 1], vel: 0.22 }, chimes: [[0, 'D6']],
+  },
+  { // 流水：G 陽音階，細細的琶音
+    name: '流水', bpm: 74, pcs: 'GACDE', lead: 'koto', level: 0.9,
+    melody: 'G4:2 A4:2 | C5:1 D5:1 E5:2 | D5:2 C5:2 | A4:4 | C5:2 D5:2 | E5:1 G5:1 E5:2 | D5:1 C5:1 A4:2 | G4:4 | E5:2 G5:2 | D5:2 E5:1 D5:1 | C5:2 A4:2 | G4:3 r:1',
+    prog: 'G C D A C G A G C D A G',
+    chords: {
+      G: { bass: ['G2', 'D3'], pad: ['G3', 'D4', 'A4'], arp: ['G3', 'D4', 'A4', 'D5'] }, C: { bass: ['C3', 'G3'], pad: ['C4', 'G4', 'D5'], arp: ['C4', 'G4', 'D5', 'G4'] },
+      A: { bass: ['A2', 'E3'], pad: ['A3', 'E4', 'C5'], arp: ['A3', 'E4', 'C5', 'E4'] }, D: { bass: ['D3', 'A3'], pad: ['D3', 'A3', 'E4'], arp: ['D4', 'A4', 'E5', 'A4'] },
+    },
+    bassStyle: 'rf', arp: { step: 0.5, pattern: [0, 1, 2, 3, 2, 1, 2, 1], vel: 0.18 }, chimes: [[0, 'G5']],
+  },
+  { // 燈影：A 小調五聲，輕柔的長笛
+    name: '燈影', bpm: 66, pcs: 'ACDEG', lead: 'flute', level: 0.6,
+    melody: 'E5:2 D5:2 | C5:3 A4:1 | D5:2 E5:2 | A4:4 | C5:2 E5:2 | G5:2 E5:2 | D5:2 C5:2 | A4:4',
+    prog: 'Am Am D Am Am E D Am',
+    chords: {
+      Am: { bass: ['A2'], pad: ['A3', 'E4', 'C5'], arp: ['A3', 'E4', 'C5', 'E4'] }, D: { bass: ['D3'], pad: ['D3', 'A3', 'E4'], arp: ['D4', 'A4', 'D5', 'A4'] },
+      E: { bass: ['E2'], pad: ['E3', 'G3', 'D4'], arp: ['E4', 'G4', 'D5', 'G4'] },
+    },
+    bassStyle: 'r', arp: { step: 1, pattern: [0, 1, 2, 1], vel: 0.26 }, chimes: [[0, 'E6']],
+  },
+];
+
+export const MENU_TRACKS = SECTIONS.map((s) => s.name);
+export const GAME_TRACKS = GAME_SECTIONS.map((s) => s.name);
+
+// 依目前場景與玩家的選曲，決定播哪幾首。choice：'loop'（循環）/ 'random'（隨機）/ 曲名（單曲循環）
+export function programFor(scene, menuChoice, gameChoice) {
+  const choice = scene === 'game' ? gameChoice : menuChoice, group = scene === 'game' ? GAME_TRACKS : MENU_TRACKS;
+  if (choice === 'random') return { list: group, shuffle: true };
+  if (MENU_TRACKS.includes(choice) || GAME_TRACKS.includes(choice)) return { list: [choice], shuffle: false };
+  return { list: group, shuffle: false };
+}

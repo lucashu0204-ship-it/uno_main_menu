@@ -47,7 +47,8 @@ export function createHub(roomOpts = {}, { codeFn = null } = {}) {   // codeFn�
           }
           case 'next': room?.skipWait(id); break;       // 連續對戰：房主跳過場間倒數
           case 'start': room?.start(id); break;
-          case 'play': if (Number.isInteger(m.idx)) room?.play(id, m.idx, m.color); break;
+          case 'play': if (Number.isInteger(m.idx)) room?.play(id, m.idx, m.color, m.target); break;
+          case 'jump': if (Number.isInteger(m.idx)) room?.jump(id, m.idx, m.target); break;   // 搶出
           case 'draw': room?.draw(id); break;
           case 'uno': room?.uno(id); break;
           case 'emote': room?.emote(id, m.id); break;

@@ -15,6 +15,7 @@ export function aiPlayNormal(game, playerIdx) {
     game.message = `${game.nameOf(playerIdx)} 抽了 ${n} 張`;
     game.pendingDraw = 0; game.mustDraw = false;
     game.currentPlayer = game.nextIndex();
+    game.settleBans();
     return;
   }
   const playable = hand.map((c, i) => ({ i, c })).filter(x => game.canPlay(x.c));
@@ -23,10 +24,7 @@ export function aiPlayNormal(game, playerIdx) {
     const { i, c } = playable[0];
     game.playCard(playerIdx, i, c.isWild() ? aiChooseColor(hand) : null);
   } else {
-    game.noteCantPlay(playerIdx);
-    game.drawFromPile(playerIdx, 1);
-    game.message = `${game.nameOf(playerIdx)} 抽了 1 張`;
-    game.currentPlayer = game.nextIndex();
+    game.aiDrawTurn(playerIdx, false, () => aiChooseColor(hand));
   }
 }
 
@@ -42,6 +40,7 @@ export function aiPlayEasy(game, playerIdx) {
     game.message = `${game.nameOf(playerIdx)} 抽了 ${n} 張`;
     game.pendingDraw = 0; game.mustDraw = false;
     game.currentPlayer = game.nextIndex();
+    game.settleBans();
     return;
   }
   const playable = hand.map((c, i) => ({ i, c })).filter(x => game.canPlay(x.c));
@@ -49,10 +48,7 @@ export function aiPlayEasy(game, playerIdx) {
     const pick = playable[Math.floor(Math.random() * playable.length)];
     game.playCard(playerIdx, pick.i, pick.c.isWild() ? aiChooseColorEasy(hand) : null);
   } else {
-    game.noteCantPlay(playerIdx);
-    game.drawFromPile(playerIdx, 1);
-    game.message = `${game.nameOf(playerIdx)} 抽了 1 張`;
-    game.currentPlayer = game.nextIndex();
+    game.aiDrawTurn(playerIdx, false, () => aiChooseColorEasy(hand));
   }
 }
 
@@ -188,21 +184,13 @@ export function aiPlayHard(game, playerIdx) {
     game.message = `${game.nameOf(playerIdx)} 抽了 ${n} 張`;
     game.pendingDraw = 0; game.mustDraw = false;
     game.currentPlayer = game.nextIndex();
+    game.settleBans();
     return;
   }
 
   const playable = hand.map((c, i) => ({ i, c })).filter((x) => game.canPlay(x.c));
   if (playable.length === 0) {
-    game.noteCantPlay(playerIdx);
-    game.drawFromPile(playerIdx, 1, HARD.aiDrawBoost);
-    const idx = hand.length - 1, drawn = hand[idx];
-    if (drawn && game.canPlay(drawn)) {
-      const pick = hardPick(hardContext(game, playerIdx), [{ i: idx, c: drawn }]);
-      game.playCard(playerIdx, idx, pick.color);
-    } else {
-      game.message = `${game.nameOf(playerIdx)} 抽了 1 張`;
-      game.currentPlayer = game.nextIndex();
-    }
+    game.aiDrawTurn(playerIdx, HARD.aiDrawBoost, (card) => hardPick(hardContext(game, playerIdx), [{ i: hand.indexOf(card), c: card }]).color);
     return;
   }
   const pick = hardPick(X, playable);

@@ -7,6 +7,9 @@ import { HARD } from '../config/hard.js';
 // UNO 兩秒規則：剛剩 1 張牌時，出牌者有 2 秒可以先喊（這段時間不能被抓）；2 秒後才可能被抓
 export const UNO_GRACE_MS = 2000;
 
+// 房規（多人模式房主可開關；單機用預設值）
+export const DEFAULT_RULES = { skipStack: false, playDrawn: false, stack: true, drawUntil: false, sevenSwap: false, zeroRotate: false, jumpIn: false, fast: false };
+
 const TRACK_COLORS = ["red", "yellow", "green", "blue"];
 // 公開資訊記錄（困難 AI 用）：lack = 推測「這個人沒有這個顏色」的把握（0~1）；called = 他上次用變色牌指定的顏色
 function newTrack(n) {
@@ -17,7 +20,11 @@ function newTrack(n) {
 }
 
 export class UNOGame {
-  constructor(numPlayers = 4, difficulty = "normal", { humans = [0], names = null } = {}) {
+  constructor(numPlayers = 4, difficulty = "normal", { humans = [0], names = null, rules = null } = {}) {
+    this.rules = { ...DEFAULT_RULES, ...(rules || {}) };
+    this.pendingSkip = 0;                                  // 連 ban：目前累計幾個「跳過」
+    this.banned = Array.from({ length: numPlayers }, () => 0);   // 各座位還要停幾回合
+    this.drawnCard = null;                                 // 剛抽到、可以直接出的那張
     this.numPlayers = numPlayers;
     this.humans = new Set(humans);   // 真人座位；其餘座位由 AI 操作
     this.names = names;              // 多人模式：各座位顯示名稱（單機為 null，沿用「你 / 對手 N」）
@@ -53,6 +60,7 @@ export class UNOGame {
     this.lastAction = null;
     this.unoPending = null;
     this.track = newTrack(this.numPlayers);
+    this.pendingSkip = 0; this.drawnCard = null; this.banned = Array.from({ length: this.numPlayers }, () => 0);
 
     if (this.difficulty === "easy") this.message = "奶龍模式啟動！送你兩張王牌，爽局開始！";
     else if (this.difficulty === "hard") this.message = "困難模式啟動！電腦會記牌、猜你缺什麼顏色，小心被狙擊";
@@ -121,7 +129,11 @@ export class UNOGame {
   topCard() { return this.discardPile[this.discardPile.length - 1]; }
 
   canPlay(card) {
+    if (this.pendingSkip > 0) return card.value === "Skip";                  // 被 ban 中：只能用「跳過」接
+    const d = this.drawnCard;
+    if (d && (card.color !== d.color || card.value !== d.value)) return false;   // 抽到後直接出：只能出那一張
     if (this.mustDraw && this.pendingDraw > 0) {
+      if (!this.rules.stack) return false;
       if (card.value === "+2" && this.topCard().value === "+2") return true;
       if (card.value === "Wild+4" && ["+2", "Wild+4"].includes(this.topCard().value)) return true;
       return false;
@@ -130,13 +142,14 @@ export class UNOGame {
     return card.isWild() || card.color === this.currentColor || card.value === top.value;
   }
 
-  playCard(playerIdx, cardIdx, chosenColor = null) {
+  playCard(playerIdx, cardIdx, chosenColor = null, target = null) {
     if (this.gameOver || playerIdx !== this.currentPlayer) return false;
     const hand = this.hands[playerIdx];
     if (cardIdx < 0 || cardIdx >= hand.length) return false;
     const card = hand[cardIdx];
     if (!this.canPlay(card)) { this.message = "這張牌不能出！"; return false; }
     if (this.unoPending === playerIdx) this.unoPending = null;
+    this.drawnCard = null;
 
     hand.splice(cardIdx, 1);
     this.discardPile.push(card);
@@ -151,7 +164,10 @@ export class UNOGame {
     } else this.currentColor = card.color;
     this.noteDiscard(playerIdx, card);
 
-    if (card.value === "Skip") { this.currentPlayer = this.nextIndex(); msg += "，跳過下一家"; }
+    if (card.value === "Skip") {
+      if (this.rules.skipStack) { this.pendingSkip += 1; msg += `，連 ban ${this.pendingSkip}`; }   // 下一家可以再出「跳過」往下傳
+      else { this.currentPlayer = this.nextIndex(); msg += "，跳過下一家"; }
+    }
     else if (card.value === "Reverse") {
       this.direction *= -1; msg += "，方向反轉";
       if (this.numPlayers === 2) { this.currentPlayer = this.nextIndex(); msg += "（兩人時視同跳過）"; }
@@ -173,7 +189,10 @@ export class UNOGame {
       return true;
     }
 
-    if (hand.length === 1 && !this.isHuman(playerIdx)) {
+    if (this.rules.sevenSwap && card.value === "7") { msg += this.swapHands(playerIdx, target); this.message = msg; }
+    else if (this.rules.zeroRotate && card.value === "0") { msg += this.rotateHands(); this.message = msg; }
+
+    if (this.hands[playerIdx].length === 1 && !this.isHuman(playerIdx)) {
       const forgetChance = this.difficulty === "easy" ? 0.8 : (this.difficulty === "hard" ? 0 : 0.3);
       if (Math.random() >= forgetChance) {
         this.message = msg + "，UNO!";
@@ -196,6 +215,53 @@ export class UNOGame {
       this.message = `奶龍無敵！反彈 ${count} 張給奶龍 ${playerIdx}`;
       this.lastAction = { kind: "play", player: playerIdx, card, dragonBlock: { victim: playerIdx, count } };
     }
+    this.settleBans();
+    return true;
+  }
+
+  // 7 換牌：和指定的人交換手牌（沒指定或指定無效時，換給牌最少的人）
+  swapHands(seat, target) {
+    let t = target;
+    if (!Number.isInteger(t) || t === seat || t < 0 || t >= this.numPlayers) {
+      t = null;
+      for (let i = 0; i < this.numPlayers; i++) if (i !== seat && (t === null || this.hands[i].length < this.hands[t].length)) t = i;
+    }
+    [this.hands[seat], this.hands[t]] = [this.hands[t], this.hands[seat]];
+    for (const arr of [this.track.lack, this.track.called]) [arr[seat], arr[t]] = [arr[t], arr[seat]];
+    this.unoPending = null;
+    this.lastAction.swap = [seat, t];
+    return `，和 ${this.nameOf(t)} 交換手牌`;
+  }
+
+  // 0 輪轉：每個人把手牌傳給出牌方向的下一家
+  rotateHands() {
+    const n = this.numPlayers, d = this.direction;
+    const move = (arr) => { const out = arr.slice(); arr.forEach((v, i) => { out[(i + d + n) % n] = v; }); return out; };
+    this.hands = move(this.hands);
+    this.track.lack = move(this.track.lack); this.track.called = move(this.track.called);
+    this.unoPending = null;
+    this.lastAction.rotate = d;
+    return "，所有人手牌往下傳";
+  }
+
+  // 搶出：不是你的回合，但手上有和棄牌堆頂「同色同數字（功能）」的牌
+  canJumpIn(seat, card) {
+    if (!this.rules.jumpIn || this.gameOver || seat === this.currentPlayer || !card || card.isWild()) return false;
+    const top = this.topCard();
+    if (!top || card.color !== top.color || card.value !== top.value) return false;
+    if (this.banned[seat] > 0) return false;
+    if (this.mustDraw && this.pendingDraw > 0 && !this.rules.stack) return false;
+    return this.pendingSkip === 0 || card.value === "Skip";
+  }
+
+  jumpIn(seat, cardIdx, target = null) {
+    const card = this.hands[seat] && this.hands[seat][cardIdx];
+    if (!this.canJumpIn(seat, card)) return false;
+    this.drawnCard = null;
+    this.currentPlayer = seat;                               // 之後的順序從搶出的人接下去
+    if (!this.playCard(seat, cardIdx, null, target)) return false;
+    this.message = `搶出！${this.message}`;
+    if (this.lastAction) this.lastAction.jump = true;
     return true;
   }
 
@@ -255,22 +321,78 @@ export class UNOGame {
     this.discardPile = [top];
   }
 
+  // 還在停回合的人自動略過
+  settleBans() {
+    for (let k = 0; k < 40 && this.banned[this.currentPlayer] > 0; k++) {
+      this.banned[this.currentPlayer]--;
+      this.message += `（${this.nameOf(this.currentPlayer)} 停一回合）`;
+      this.currentPlayer = this.nextIndex();
+    }
+  }
+
+  // 連 ban 接不住：停 n 回合（這一回合算第一回合）
+  acceptSkip(seat) {
+    const n = this.pendingSkip;
+    this.pendingSkip = 0;
+    this.banned[seat] = n - 1;
+    this.message = `${this.nameOf(seat)}被 ban，停 ${n} 回合`;
+    this.lastAction = { kind: "ban", player: seat, count: n };
+    this.currentPlayer = this.nextIndex();
+    this.settleBans();
+  }
+
+  // 沒牌可出時的抽牌（一般抽 1 張；「抽到能出為止」會一直抽），回傳最後抽到的那張
+  turnDraw(seat, boost = false) {
+    this.noteCantPlay(seat);
+    const hand = this.hands[seat];
+    let card = null, n = 0;
+    do {
+      const before = hand.length;
+      this.drawFromPile(seat, 1, boost);
+      if (hand.length === before) break;                    // 牌堆和棄牌堆都抽光了
+      card = hand[hand.length - 1]; n++;
+    } while (this.rules.drawUntil && !this.canPlay(card) && n < 40);
+    this.lastAction = { kind: "draw", player: seat, count: n, pen: false };
+    return card;
+  }
+
+  // 電腦的抽牌回合：抽完要等下一輪才能出（開了「抽到可直接出」房規才會馬上出）
+  aiDrawTurn(seat, boost, pickColor) {
+    const card = this.turnDraw(seat, boost), n = this.lastAction.count;
+    if (this.rules.playDrawn && card && this.canPlay(card)) {
+      this.playCard(seat, this.hands[seat].indexOf(card), card.isWild() ? pickColor(card) : null);
+      return;
+    }
+    this.message = `${this.nameOf(seat)} 抽了 ${n} 張`;
+    this.currentPlayer = this.nextIndex();
+    this.settleBans();
+  }
+
   playerDraw(seat = 0) {
     if (this.gameOver || this.currentPlayer !== seat) return;
     const who = this.nameOf(seat);
+    if (this.pendingSkip > 0) { this.acceptSkip(seat); return; }
+    if (this.drawnCard) {                                   // 抽到能出但選擇不出
+      this.drawnCard = null;
+      this.message = `${who}沒有出，換下一位`;
+      this.lastAction = { kind: "pass", player: seat };
+      this.currentPlayer = this.nextIndex();
+      this.settleBans();
+      return;
+    }
     if (this.mustDraw && this.pendingDraw > 0) {
       const n = this.pendingDraw;
       this.drawFromPile(seat, n, false);
       this.message = `${who}抽了 ${n} 張牌`;
       this.pendingDraw = 0; this.mustDraw = false;
-      this.currentPlayer = this.nextIndex();
     } else {
-      this.noteCantPlay(seat);
       const jinx = this.difficulty === "hard" && this.isHuman(seat) ? -HARD.humanJinx : 0;
-      this.drawFromPile(seat, 1, this.difficulty === "easy" || jinx);
-      this.message = `${who}抽了 1 張牌`;
-      this.currentPlayer = this.nextIndex();
+      const card = this.turnDraw(seat, this.difficulty === "easy" || jinx);
+      this.message = `${who}抽了 ${this.lastAction.count} 張牌`;
+      if (this.rules.playDrawn && card && this.canPlay(card)) { this.drawnCard = card; this.message += "，可以直接出"; return; }
     }
+    this.currentPlayer = this.nextIndex();
+    this.settleBans();
   }
 
   sortHand(playerIdx = 0) {
@@ -280,6 +402,11 @@ export class UNOGame {
   }
 
   aiPlay(playerIdx) {
+    if (this.pendingSkip > 0 && !this.isHuman(playerIdx)) {          // 連 ban：有「跳過」就接，沒有就認了
+      const i = this.hands[playerIdx].findIndex((c) => c.value === "Skip");
+      if (i >= 0) this.playCard(playerIdx, i); else this.acceptSkip(playerIdx);
+      return;
+    }
     if (this.difficulty === "easy") aiPlayEasy(this, playerIdx);
     else if (this.difficulty === "hard") aiPlayHard(this, playerIdx);
     else aiPlayNormal(this, playerIdx);

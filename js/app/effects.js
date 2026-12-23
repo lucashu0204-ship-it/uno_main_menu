@@ -3,10 +3,11 @@ import { sfx } from '../audio/sfx.js';
 import { COLOR_HEX, CONF_COLORS, DRAGON_GOLD, H, TITLE_FONT, ZH_COLOR } from '../config/constants.js';
 import { W, getDiscC, getDrawC, getOppPos } from '../config/layout.js';
 import { T } from '../config/theme.js';
-import { ctx } from '../core/canvas.js';
+import { canvas, ctx } from '../core/canvas.js';
 import { rrect, text2 } from '../render/primitives.js';
 import { easeOutCubic, hexToRgb } from '../utils/math.js';
 
+const FADE_MS = 620, FADE_OUT = 0.36;   // 切換畫面：總長與其中淡出的比例
 const fxRgba = (hex, a) => { const [r, g, b] = hexToRgb(hex); return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a))})`; };
 let fxReducedCache = null;
 const fxReducedMotion = () => {      // 系統設定「減少動態效果」時，不震動、不閃暗畫面
@@ -20,13 +21,19 @@ export class EffectsMixin {
     const oppPos = getOppPos();
     const drawC = getDrawC();
     const discC = getDiscC();
+    if (act.kind === "ban") {                        // 連 ban 接不住：停回合
+      const pos = act.player === 0 ? [W / 2, 410] : [oppPos[act.player][0], act.player === 2 ? 232 : 214];
+      this.addPopup(`停 ${act.count} 回合`, T.SHU, 60, { pos });
+      sfx.play("error"); setTimeout(done, 450); return;
+    }
+    if (act.kind === "pass") { setTimeout(done, 150); return; }    // 抽到能出但不出
     if (act.kind === "play") {
       sfx.play("play");
       this.holdTop = true;
       this.ovColor = prevColor;
       const start = customStart || oppPos[act.player];
       this.anims.push({
-        card: act.card, start, end: discC, t0: performance.now(), dur: 300,
+        card: act.card, start, end: discC, t0: performance.now(), dur: 300 * this.pace(),
         done: () => {
           this.holdTop = false; this.ovColor = null;
           this.triggerSpecialPopup(act.card, act);
@@ -44,7 +51,7 @@ export class EffectsMixin {
       const k = Math.min(n, 4);
       for (let j = 0; j < k; j++) {
         this.anims.push({
-          card: null, start: drawC, end, t0: performance.now() + j * 90, dur: 260,
+          card: null, start: drawC, end, t0: performance.now() + j * 90 * this.pace(), dur: 260 * this.pace(),
           done: j === k - 1 ? () => { this.ovHide = null; done(); } : null
         });
       }
@@ -71,14 +78,17 @@ export class EffectsMixin {
     }
   }
 
+  // 快速模式：動畫與等待時間縮短
+  pace() { return this.game && this.game.rules && this.game.rules.fast ? 0.5 : 1; }
+
   addPopup(text, color, px = 64, opts = {}) {
-    this.popups.push({ text, color, px, t0: performance.now() + (opts.delay || 0), dur: opts.dur || 900, pos: opts.pos || null, sub: opts.sub || null });
+    this.popups.push({ text, color, px, t0: performance.now() + (opts.delay || 0) * this.pace(), dur: (opts.dur || 900) * this.pace(), pos: opts.pos || null, sub: opts.sub || null });
   }
 
   triggerSpecialPopup(card, act = null) {
     const v = card.value;
     if ((v === "+2" || v === "Wild+4") && act && !act.dragonBlock && this.triggerAttackFx(card, act)) return;
-    if (v === "Skip") this.addPopup("跳過！", T.GOLD);
+    if (v === "Skip") this.addPopup(this.game.pendingSkip > 0 ? `連 ban ×${this.game.pendingSkip}` : "跳過！", T.GOLD);
     else if (v === "Reverse") { this.addPopup("迴轉！", T.GOLD); this.triggerReverseFx(); }
     else if (v === "+2") this.addPopup("+2", COLOR_HEX[card.color], 80);
     else if (v === "Wild+4") this.addPopup("+4", T.PAPER, 80);
@@ -89,6 +99,10 @@ export class EffectsMixin {
   afterPlayFx(act) {
     const g = this.game;
     if (!g || g.gameOver || g.difficulty === "tutorial" || !g.hands[act.player]) return;
+    const seatPos = (p) => (p === 0 ? [W / 2, 450] : [getOppPos()[p][0], p === 2 ? 262 : 250]);
+    if (act.jump) { this.addPopup("搶出！", T.SHU, 72, { pos: seatPos(act.player) }); sfx.play("uno"); }
+    if (act.swap) { this.addPopup("交換手牌！", T.GOLD, 60, { delay: 150 }); this.triggerReverseFx(); }
+    if (act.rotate) { this.addPopup("手牌輪轉！", T.GOLD, 60, { delay: 150 }); this.triggerReverseFx(); }
     const n = g.hands[act.player].length;
     if (n === 1 && act.player !== 0 && g.unoPending !== act.player) this.triggerUnoFx(act.player);
     else if (n === 1 || n === 2) sfx.play("heart");
@@ -180,7 +194,7 @@ export class EffectsMixin {
     const g = this.game, big = act.count >= 4, now = performance.now();
     const col = big ? T.GOLD : (COLOR_HEX[g && g.currentColor] || T.GOLD);
     if (!this.fx) this.fx = [];
-    for (let j = 0; j < k; j++) this.fx.push({ kind: "land", t0: now + j * 90, dur: 260, to: end, k: j, col, plus4: big, victim: act.player, final: j === k - 1 });
+    for (let j = 0; j < k; j++) this.fx.push({ kind: "land", t0: now + j * 90 * this.pace(), dur: 260 * this.pace(), to: end, k: j, col, plus4: big, victim: act.player, final: j === k - 1 });
     if (big) this.fx.push({ kind: "dim", t0: now, dur: 1100, mine: act.player === 0 });
     sfx.play(big ? "hit4" : "hit2");
   }
@@ -233,13 +247,38 @@ export class EffectsMixin {
     });
   }
 
-  // 切換畫面（或開新的一局）時，整個畫面從暗處淡入
-  drawScreenFade(now) {
+  // 切換畫面（或開新的一局）：舊畫面先淡出到暗，再淡入新畫面
+  // 每一格開始繪圖前呼叫：畫布上還是上一格的舊畫面，發現要切換時先留一張快照
+  captureFade(now) {
     const key = this.screen + "|" + (this.screen === "game" ? this.gameKey() : "");
-    if (key !== this.fadeKey) { this.fadeKey = key; this.fadeT0 = now; }
+    if (key === this.fadeKey) return;
+    const first = this.fadeKey === undefined;
+    this.fadeKey = key; this.fadeT0 = now; this.fadeSnap = null;
+    if (first) return;
+    const snap = this.snapCanvas || (this.snapCanvas = document.createElement("canvas"));
+    snap.width = canvas.width; snap.height = canvas.height;
+    const sctx = snap.getContext && snap.getContext("2d");
+    if (sctx) { sctx.drawImage(canvas, 0, 0); this.fadeSnap = snap; }
+  }
+
+  drawScreenFade(now) {
     const a = this.fadeAlpha(now);
-    if (a <= 0) return;
-    ctx.save(); ctx.fillStyle = `rgba(10,8,7,${a})`; ctx.fillRect(0, 0, W, H); ctx.restore();
+    if (a <= 0) { this.fadeSnap = null; return; }
+    ctx.save();
+    if (this.fadeSnap && (now - this.fadeT0) / FADE_MS < FADE_OUT) {   // 淡出階段：蓋著舊畫面
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.fadeSnap, 0, 0); ctx.restore();
+    }
+    ctx.fillStyle = `rgba(10,8,7,${a})`; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  // 黑幕的透明度：前段由 0 漸暗（淡出），後段漸亮（淡入）
+  fadeAlpha(now) {
+    if (this.fadeT0 == null) return 0;
+    const t = (now - this.fadeT0) / FADE_MS;
+    if (t >= 1) return 0;
+    if (!this.fadeSnap) return 0.94 * Math.pow(1 - t, 1.5);           // 第一個畫面：只有淡入
+    return t < FADE_OUT ? 0.94 * (t / FADE_OUT) : 0.94 * Math.pow(1 - (t - FADE_OUT) / (1 - FADE_OUT), 1.3);
   }
   gameKey() {
     if (!this.game) return "";

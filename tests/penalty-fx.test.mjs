@@ -36,7 +36,7 @@ const IMPACT = ['land', 'ring', 'ink', 'dim'];
 const setup = ({ human, top, pending = 0, seat = 0, others, seat3 }) => {
   app.clearGameTimers();
   g.discardPile.push(top); g.currentColor = top.color === 'black' ? 'red' : top.color;
-  g.pendingDraw = pending; g.mustDraw = pending > 0; g.gameOver = false; g.currentPlayer = seat; app.busy = seat !== 0; app.modal = null;
+  g.pendingDraw = pending; g.mustDraw = pending > 0; g.gameOver = false; g.direction = 1; g.currentPlayer = seat; app.busy = seat !== 0; app.modal = null;
   g.hands[0] = human; g.hands[1] = others?.[0] || [new Card('blue', '3')]; g.hands[2] = [new Card('blue', '4')]; g.hands[3] = seat3 || [new Card('green', '5')];
   app.fx = []; app.popups = []; app.shake = null; app.seatShake = {};
 };

@@ -1,7 +1,7 @@
 // 回合流程：玩家操作、AI 回合、UNO 喊聲
 import { UNO_GRACE_MS } from '../game/UNOGame.js';
 import { sfx } from '../audio/sfx.js';
-import { CH, CW, EMOTES, NAILONG_OBJ, TRAIN_OBJ } from '../config/constants.js';
+import { H, CH, CW, EMOTES, NAILONG_OBJ, TRAIN_OBJ } from '../config/constants.js';
 import { W } from '../config/layout.js';
 import { T } from '../config/theme.js';
 
@@ -33,11 +33,59 @@ export class GameplayMixin {
     if (now - this.selectedTime < 160) return;
     this.selectedIdx = null;
     if (card.isWild()) this.askColor(idx);
+    else if (this.needsSwapTarget(card)) this.askSwapTarget(idx, false);
     else this.humanPlay(idx, null);
   }
 
-  humanPlay(idx, color) {
-    if (this.online) return this.onlinePlay(idx, color);
+  needsSwapTarget(card) {
+    const g = this.game;
+    return !!(g.rules && g.rules.sevenSwap) && card.value === "7" && g.hands[0].length > 1;
+  }
+
+  // 搶出：點一下可以搶的牌
+  onJumpTap(idx) {
+    const card = this.game.hands[0][idx];
+    if (!card) return;
+    if (this.needsSwapTarget(card)) this.askSwapTarget(idx, true);
+    else this.doJump(idx, null);
+  }
+
+  // 7 換牌：選交換對象
+  askSwapTarget(idx, jump) {
+    const g = this.game, card = g.hands[0][idx];
+    if (!card) return;
+    this.modal = "swap"; this.swapPick = { card, jump }; this.lockInput(200);
+    const foes = [1, 2, 3].filter((p) => !(g.absent && g.absent[p]));
+    this.ovBtns = foes.map((p, i) => ({
+      cx: W / 2 + (i - (foes.length - 1) / 2) * 190, cy: H / 2 - 2, w: 172, h: 92, text: `${Array.from(g.nameOf(p)).slice(0, 5).join("")}・${g.hands[p].length}張`, style: "solid", color: "#2b6e58", px: 20,
+      cmd: () => {
+        sfx.play("click"); this.modal = null; this.lockInput(200);
+        const at = g.hands[0].indexOf(card);                        // 期間手牌可能重新整理過，用牌本身找位置
+        const i2 = at >= 0 ? at : g.hands[0].findIndex((c) => c.color === card.color && c.value === card.value);
+        if (i2 < 0) return;
+        if (jump) this.doJump(i2, p); else this.humanPlay(i2, null, p);
+      }
+    }));
+    this.ovBtns.push({ cx: W / 2, cy: H / 2 + 112, w: 140, h: 42, text: "取消", style: "ghost", px: 17, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); if (!this.online) this.resumeTurnTimer(); } });
+  }
+
+  // 搶出：多人送給伺服器裁定；單機直接處理
+  doJump(idx, target) {
+    if (this.online) return this.onlinePlay(idx, null, target, true);
+    const g = this.game;
+    if (!g || g.gameOver) return;
+    const pos = this.handPos[idx] || [W / 2 - CW / 2, 540], start = [pos[0] + CW / 2, pos[1] + CH / 2], prevColor = g.currentColor;
+    this.clearTurnTimer();
+    if (!g.jumpIn(0, idx, target)) return;
+    if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
+    this.selectedIdx = null; this.busy = true;
+    this.afterHumanCard(g);
+    this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn(), start);
+  }
+
+  humanPlay(idx, color, target = null) {
+    if (this.online) return this.onlinePlay(idx, color, target);
     if (this.game.difficulty === "tutorial") this.tutPlays = (this.tutPlays || 0) + 1;
     this.clearTurnTimer();
     const g = this.game;
@@ -45,7 +93,14 @@ export class GameplayMixin {
     const start = [pos[0] + CW / 2, pos[1] + CH / 2];
     const prevColor = g.currentColor;
     this.busy = true;
-    if (!g.playCard(0, idx, color)) { this.busy = false; return; }
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
+    if (!g.playCard(0, idx, color, target)) { this.busy = false; return; }
+    this.afterHumanCard(g);
+    this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn(), start);
+  }
+
+  // 你出牌之後：剩 1 張時進入喊 UNO 的兩秒規則
+  afterHumanCard(g) {
     clearTimeout(this.unoTimer);
     if (g.hands[0].length === 1) {
       g.unoPending = 0; g.unoSince = Date.now();
@@ -63,13 +118,13 @@ export class GameplayMixin {
         }
       }, UNO_GRACE_MS + react);
     }
-    this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn(), start);
   }
 
   onPlayerDraw() {
     if (!this.canAct()) return;
     if (this.online) { this.selectedIdx = null; if (this.net) this.net.send({ t: "draw" }); return; }
     this.clearTurnTimer();
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
     const g = this.game;
     this.selectedIdx = null;
     this.busy = true;
@@ -126,14 +181,38 @@ export class GameplayMixin {
       this.aiTimer = setTimeout(() => this.showResult(), 450);
       return;
     }
+    if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+    if (this.jumpTimer) { clearTimeout(this.jumpTimer); this.jumpTimer = null; }
+    const rules = g.rules || {};
+    let delay = 850 * this.pace();
+    if (rules.jumpIn && g.currentPlayer !== 0 && g.hands[0].some((c) => g.canJumpIn(0, c))) delay = Math.max(delay, 1700);   // 你能搶的時候，電腦多等一下
     if (g.currentPlayer === 0) {
       this.busy = false;
       this.startTurnTimer();
     } else {
       this.busy = true;
       this.clearTurnTimer();
-      this.aiTimer = setTimeout(() => this.aiStep(), 850);
+      this.aiTimer = setTimeout(() => this.aiStep(), delay);
     }
+    if (rules.jumpIn) this.scheduleSoloJump(g.currentPlayer === 0 ? 2400 : delay * 0.7);
+  }
+
+  // 單機：電腦手上有一樣的牌時，有一半機率搶出
+  scheduleSoloJump(delay) {
+    const g = this.game, top = g.topCard();
+    if (this.online || this.jumpTop === top) return;
+    this.jumpTop = top;
+    const seat = [1, 2, 3].find((p) => p !== g.currentPlayer && g.hands[p].some((c) => g.canJumpIn(p, c)));
+    if (seat === undefined || Math.random() > 0.5) return;
+    this.jumpTimer = setTimeout(() => {
+      this.jumpTimer = null;
+      if (this.game !== g || g.gameOver || this.screen !== "game" || this.modal || g.topCard() !== top) return;
+      const i = g.hands[seat].findIndex((c) => g.canJumpIn(seat, c)), prevColor = g.currentColor;
+      if (i < 0 || !g.jumpIn(seat, i)) return;
+      if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
+      this.clearTurnTimer(); this.busy = true; this.selectedIdx = null;
+      this.triggerActionAnim(g.lastAction, prevColor, () => this.nextTurn());
+    }, delay);
   }
 
   // 電腦隨機說的語錄：奶龍有專屬流程，「柳琪」只給玩家自己用，電腦不會主動說

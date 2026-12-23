@@ -34,7 +34,7 @@ check(!app.isPressed({ ...sameSpot, cx: sameSpot.cx + 50 }), '不同位置的按
 await sleep(60);
 const fa = app.fadeAlpha(performance.now());
 check(fa > 0.05 && fa < 0.95, `切換畫面後應從暗處淡入（目前透明度 ${fa.toFixed(2)}）`);
-await sleep(450);
+await sleep(700);
 check(app.fadeAlpha(performance.now()) === 0, '淡入結束後完全透明');
 await sleep(150);
 check((app.tapFx || []).length === 0, '回饋結束後應清掉');

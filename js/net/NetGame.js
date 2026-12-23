@@ -26,12 +26,15 @@ export class NetGame extends UNOGame {
     const prev = this.discardPile[this.discardPile.length - 1], top = new Card(s.top.color, s.top.value);
     this.discardPile = prev ? [prev, top] : [top];   // 保留上一張，動畫期間牌堆才不會空掉
     const a = s.lastAction;
-    this.lastAction = a ? { kind: a.kind, player: slotOf(a.player), card: a.card ? new Card(a.card.color, a.card.value) : null, count: a.count, pen: !!a.pen } : null;
+    this.lastAction = a ? { kind: a.kind, player: slotOf(a.player), card: a.card ? new Card(a.card.color, a.card.value) : null, count: a.count, pen: !!a.pen, jump: !!a.jump, swap: a.swap ? a.swap.map(slotOf) : null, rotate: a.rotate || 0 } : null;
     this.drawPile = new Array(s.drawCount).fill(null);
     this.currentColor = s.currentColor; this.direction = s.direction;
     this.currentPlayer = slotOf(s.currentPlayer);
     this.pendingDraw = s.pendingDraw; this.mustDraw = s.pendingDraw > 0;
     this.message = s.message; this.unoPending = slotOf(s.unoPending);
+    this.rules = { ...this.rules, ...(s.rules || {}) };
+    this.pendingSkip = s.pendingSkip || 0;
+    this.drawnCard = s.drawn ? this.hands[0].find((c) => c.color === s.drawn.color && c.value === s.drawn.value) || null : null;
     this._unoUntil = s.unoLeft != null ? Date.now() + s.unoLeft : 0;
     this.gameOver = s.gameOver; this.winner = slotOf(s.winner);
     // 多人連續對戰：把伺服器座位順序的資料轉成畫面位置（slot）

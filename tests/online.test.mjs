@@ -106,6 +106,15 @@ check(await until(() => app.settings && app.settings.fillBots === false), '房�
 await click(680, 536);                                    // 再切回開
 check(await until(() => app.settings && app.settings.fillBots === true), '再按一次應切回開');
 await click(425, 536); await click(425, 536); await click(425, 536);   // 60 → 不限 → 15 → 30，回到預設
+// 進階選項（房規）面板
+await click(1230, 62); await sleep(100);
+check(app.rulesOpen === true && app.ovBtns.some((b) => /^連 ban：關/.test(b.text)), '房主可開啟「進階選項」面板');
+await click(405, 156); await sleep(150);
+check(app.settings.rules.skipStack === true && app.ovBtns.some((b) => /^連 ban：開/.test(b.text)), '點一下開啟「連 ban」');
+await click(405, 156); await sleep(150);
+check(app.settings.rules.skipStack === false, '再點一下關閉');
+await click(680, 600); await sleep(100);
+check(app.rulesOpen === false && app.ovBtns.some((b) => b.text === '開始遊戲'), '按「完成」回到大廳');
 check(await until(() => app.settings.turnLimit === 30000), '循環後回到 30 秒');
 const kickedMsgs = []; let g2Closed = false;
 const guest2 = new P2PClient((m) => kickedMsgs.push(m), () => { g2Closed = true; }, { host: false, code: app.roomCode });

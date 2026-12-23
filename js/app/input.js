@@ -55,6 +55,16 @@ export class InputMixin {
       if (best.gesture) { this.gestureCmd = { fn: best.cmd, t: performance.now() }; return; }   // 複製 / 分享：等手指放開再執行
       best.cmd(); return;
     }
+    // 搶出：不是你的回合時，點到可以搶的牌就直接出（搶的是速度，點一下就好）
+    if (this.screen === "game" && !this.modal && !this.reconnect && this.handLayout && this.game && this.game.currentPlayer !== 0 && (this.online || !this.anims.length)) {
+      const [x0, step, n, cw, base, ch] = this.handLayout;
+      if (my >= base - 60 && my <= base + ch + 12) {
+        for (let i = n - 1; i >= 0; i--) {
+          const xi = x0 + step * i;
+          if (mx >= xi && mx <= xi + cw) { if (this.game.canJumpIn(0, this.game.hands[0][i])) this.onJumpTap(i); return; }
+        }
+      }
+    }
     if (this.screen === "game" && this.canAct()) {
       if (this.handLayout) {
         const [x0, step, n, cw, base, ch] = this.handLayout;
