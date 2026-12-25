@@ -1,0 +1,103 @@
+// 成就進度：判定、儲存、匯出 / 匯入
+import { ACHIEVEMENTS, BACKS, BONUS_THEMES, TITLES } from './achievements.js';
+import { STATS, importStats } from './stats.js';
+
+const PROGRESS_KEY = "uno_ach_v1";
+const progressBlank = () => ({ done: {}, c: { jumps: 0, dragonWins: 0, hardStreak: 0 }, equip: { back: "classic", theme: "", title: "" } });
+
+function progressClean(raw) {
+  const p = progressBlank();
+  if (!raw || typeof raw !== "object") return p;
+  for (const a of ACHIEVEMENTS) if (raw.done && raw.done[a.id]) p.done[a.id] = 1;
+  for (const k of Object.keys(p.c)) p.c[k] = Math.max(0, (raw.c && raw.c[k]) | 0);
+  for (const k of Object.keys(p.equip)) if (raw.equip && typeof raw.equip[k] === "string") p.equip[k] = raw.equip[k].slice(0, 12);
+  return p;
+}
+function progressLoad() { try { return progressClean(JSON.parse(localStorage.getItem(PROGRESS_KEY))); } catch { return progressBlank(); } }
+
+export const PROGRESS = progressLoad();
+let freshIds = [];                                              // 剛解鎖、還沒顯示過的
+export function saveProgress() { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(PROGRESS)); } catch { /* 無儲存空間 */ } }
+export function takeFresh() { const out = freshIds; freshIds = []; return out; }
+export function unlock(id) {
+  if (PROGRESS.done[id]) return false;
+  PROGRESS.done[id] = 1; freshIds.push(id); saveProgress();
+  return true;
+}
+export const doneCount = () => Object.keys(PROGRESS.done).length;
+export const rewardOpen = (r) => (!r.need && !r.count) || (r.need ? !!PROGRESS.done[r.need] : doneCount() >= r.count);
+
+// 由戰績就能判斷的成就（舊紀錄也會補發）
+export function checkStats() {
+  const S = STATS, rounds = Object.values(S.rounds), wins = rounds.reduce((a, r) => a + r.w, 0), games = rounds.reduce((a, r) => a + r.g, 0);
+  if (wins > 0) unlock("first_win");
+  if (["easy", "normal", "hard"].every((d) => S.rounds[d].g > 0)) unlock("all_diff");
+  if (["easy", "normal", "hard"].every((d) => S.rounds[d].w > 0)) unlock("all_win");
+  if (games >= 10) unlock("r10");
+  if (games >= 100) unlock("r100");
+  if (S.best >= 3) unlock("streak3");
+  if (S.best >= 5) unlock("streak5");
+  if (S.rounds.online.w > 0) unlock("online1");
+  if (Object.values(S.matches).some((m) => m.w > 0)) unlock("match1");
+  if (Math.max(S.rounds.easy.w, PROGRESS.c.dragonWins) >= 10) unlock("dragon");
+}
+
+export function noteUno() { unlock("uno_first"); }
+export function noteStack(total) { if (total >= 8) unlock("stack8"); }
+export function noteJump() {
+  PROGRESS.c.jumps++; saveProgress();
+  unlock("jump1");
+  if (PROGRESS.c.jumps >= 10) unlock("jump10");
+}
+
+// 一局結束。info：{ won, diff, std, used7, hit4, drew, maxHand, finisher, taunted, points }
+export function noteRound(info) {
+  const { won, diff, std } = info;
+  if (diff === "easy" && won) PROGRESS.c.dragonWins++;
+  if (diff === "hard" && std) PROGRESS.c.hardStreak = won ? PROGRESS.c.hardStreak + 1 : 0;
+  saveProgress();
+  if (won) {
+    if (info.used7) unlock("seven");
+    if (diff === "hard" && std) unlock("hard1");
+    if (PROGRESS.c.hardStreak >= 3) unlock("hard3");
+    if (std && info.hit4 >= 3) unlock("hit4");
+    if (info.maxHand >= 15) unlock("comeback");
+    if (std && info.drew === 0) unlock("clean");
+    if (info.finisher === "Wild" || info.finisher === "Wild+4") unlock("wildend");
+    if (info.finisher === "Wild+4") unlock("plus4end");
+    if (info.points >= 150) unlock("score150");
+    if (info.taunted) unlock("revenge");
+  }
+  checkStats();
+}
+export function noteMatch({ won, target, std }) {
+  if (won) { unlock("match1"); if (std && target >= 500) unlock("match500"); }
+}
+
+// ---- 備份：把進度和戰績變成一串代碼 ----
+export function exportCode() {
+  const json = JSON.stringify({ v: 1, p: PROGRESS, s: STATS });
+  return "UNO1." + btoa(unescape(encodeURIComponent(json)));
+}
+// 匯入：和本機取聯集（已解鎖的不會消失）。格式不對回傳 false
+export function importCode(code) {
+  try {
+    const text = String(code || "").trim();
+    if (!text.startsWith("UNO1.")) return false;
+    const data = JSON.parse(decodeURIComponent(escape(atob(text.slice(5)))));
+    if (!data || data.v !== 1) return false;
+    const other = progressClean(data.p);
+    Object.assign(PROGRESS.done, other.done);
+    for (const k of Object.keys(PROGRESS.c)) PROGRESS.c[k] = Math.max(PROGRESS.c[k], other.c[k]);
+    importStats(data.s);
+    saveProgress(); checkStats(); takeFresh();
+    return true;
+  } catch { return false; }
+}
+
+// 目前裝備的外觀（沒解鎖的退回預設）
+export function equipped() {
+  const e = PROGRESS.equip;
+  const back = BACKS.find((b) => b.id === e.back), title = TITLES.find((t) => t.id === e.title), theme = BONUS_THEMES.find((t) => t.id === e.theme);
+  return { back: back && rewardOpen(back) ? back.id : "classic", title: title && rewardOpen(title) ? title.id : "", theme: theme && rewardOpen(theme) ? theme.id : "" };
+}

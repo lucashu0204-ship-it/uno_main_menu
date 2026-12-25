@@ -14,6 +14,8 @@ import { rrect, text2 } from '../render/primitives.js';
 import { UI_FONT } from '../config/constants.js';
 import { recordMatch, recordRound } from '../config/stats.js';
 import { RULE_LIST } from '../config/rules.js';
+import { BONUS_EMOTES } from '../config/achievements.js';
+import { PROFILE, setProfileName } from '../config/profile.js';
 
 const SESSION_KEY = 'uno_session';
 const RECONNECT_MAX = 14;                       // 約 45 秒內持續嘗試重連
@@ -126,14 +128,13 @@ export class OnlineMixin {
     if (net) { net.send({ t: 'leave' }); net.close(); }
   }
 
+  // 有在個人檔案取過名字就直接用；沒有才問一次，並存進個人檔案
   async getPlayerName() {
-    let saved = '';
-    try { saved = localStorage.getItem('uno_name') || ''; } catch { /* 無儲存空間 */ }
-    const v = await askText({ title: '請輸入你的暱稱', placeholder: '最多 12 字', initial: saved, maxLength: 12 });
+    if (PROFILE.name) return PROFILE.name;
+    const v = await askText({ title: '請輸入你的暱稱', placeholder: '最多 12 字', initial: '', maxLength: 12 });
     if (v === null) return null;
-    const name = v.trim().slice(0, 12) || '玩家';
-    try { localStorage.setItem('uno_name', name); } catch { /* 無儲存空間 */ }
-    return name;
+    setProfileName(v.trim() || '玩家');
+    return PROFILE.name;
   }
 
   showOnlineMenu() {
@@ -181,7 +182,9 @@ export class OnlineMixin {
     }
     if (this.net !== net) return;
     this.connecting = false; this.netNotice = '';
-    net.send(kind === 'create' ? { t: 'create', name } : { t: 'join', code, name });
+    const title = this.myTitle();
+    const avatar = PROFILE.avatar;
+    net.send(kind === 'create' ? { t: 'create', name, title, avatar } : { t: 'join', code, name, title, avatar });
   }
 
   onNetMessage(m) {
@@ -200,7 +203,7 @@ export class OnlineMixin {
       case 'state': this.onNetState(m); break;
       case 'kicked': this.leaveOnline(); this.showNetInfo('你已被房主移出房間'); break;
       case 'emote': {
-        const e = EMOTES.find((x) => x.id === m.id);
+        const e = EMOTES.find((x) => x.id === m.id) || BONUS_EMOTES.find((x) => x.id === m.id);
         if (e && this.game) this.sendEmote(this.game.slotOf(m.seat), e, null, true);
         break;
       }
@@ -292,7 +295,7 @@ export class OnlineMixin {
     if (fresh) {
       this.clearGameTimers();
       this.game = g; this.screen = 'game'; this.modal = null; this.busy = false;
-      this.selectedIdx = null; this.anims = []; this.popups = []; this.parts = []; this.ovBtns = []; this.rulesOpen = false;
+      this.selectedIdx = null; this.anims = []; this.popups = []; this.parts = []; this.ovBtns = []; this.rulesOpen = false; this.roundUnlocks = [];
       this.holdTop = false; this.ovColor = null; this.ovHide = null; this.pendingStart = null;
       this.emoteMenuOpen = false; this.emotes = []; this.resultShown = false; this.autoSort = false;
       this.lastSeq = s.seq; this.lastEv = s.ev ? s.ev.id : 0;

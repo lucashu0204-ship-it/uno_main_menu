@@ -1,6 +1,7 @@
 // 回合流程：玩家操作、AI 回合、UNO 喊聲
 import { UNO_GRACE_MS } from '../game/UNOGame.js';
 import { sfx } from '../audio/sfx.js';
+import { noteUno } from '../config/progress.js';
 import { H, CH, CW, EMOTES, NAILONG_OBJ, TRAIN_OBJ } from '../config/constants.js';
 import { W } from '../config/layout.js';
 import { T } from '../config/theme.js';
@@ -150,6 +151,7 @@ export class GameplayMixin {
   onCallUno() {
     const g = this.game;
     if (!g || g.gameOver || this.modal) return;
+    if (g.unoPending === 0) { noteUno(); this.announce(); }
     if (this.online) { if (this.net) this.net.send({ t: "uno" }); return; }
     if (g.unoPending === 0) {
       g.unoPending = null;

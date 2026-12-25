@@ -26,6 +26,7 @@ export class EmotesMixin {
     }
     // 語錄覆寫只保留在 AI 端（AI 的「我才是奶龍」「菜就多練」由 customText 傳入），玩家按什麼就顯示什麼
     const text = customText || emoteObj.text;
+    if (text === "菜就多練" && playerIdx !== 0 && this.game) this.achFlags().taunted = true;
     const isDragon = text.includes("奶龍");
     if (text === "我是奶龍") sfx.playVoice("nailong");
     else if (text === "我才是奶龍") sfx.playVoice("reply");
@@ -122,11 +123,12 @@ export class EmotesMixin {
     }
 
     if (!this.emoteMenuOpen) return;
-    const { mx1, my1, cols, cw, ch, gap, mw, mh } = emoteMenuGeom();
+    const list = this.myEmotes();
+    const { mx1, my1, cols, cw, ch, gap, mw, mh, rows } = emoteMenuGeom(list.length + 1);
     rrect(ctx, mx1 + 4, my1 + 8, mx1 + mw + 4, my1 + mh + 8, 14, "rgba(0,0,0,0.45)", null);
     rrect(ctx, mx1, my1, mx1 + mw, my1 + mh, 14, T.WOOD, T.GOLD, 2.5);
     text2(ctx, mx1 + mw / 2, my1 + 22, "選擇茶室語錄", 19, T.GOLD, null);
-    EMOTES.forEach((em, idx) => {
+    list.forEach((em, idx) => {
       const r = Math.floor(idx / cols), c = idx % cols;
       const bx = mx1 + gap + c * (cw + gap);
       const by = my1 + 40 + gap + r * (ch + gap);
@@ -135,7 +137,7 @@ export class EmotesMixin {
       text2(ctx, bx + 27, by + 33, em.stamp, 19, em.fg, null);
       text2(ctx, bx + 54, by + 33, em.text, 18, T.PAPER, null, "left");
     });
-    const cx = mx1 + gap + 2 * (cw + gap), cy = my1 + 40 + gap + 3 * (ch + gap);
+    const cx = mx1 + gap + (cols - 1) * (cw + gap), cy = my1 + 40 + gap + (rows - 1) * (ch + gap);
     rrect(ctx, cx, cy, cx + cw, cy + ch, 10, T.SHU, T.GOLD_DARK, 1.8);
     text2(ctx, cx + cw / 2, cy + ch / 2, "關閉選單", 19, T.PAPER, null);
   }

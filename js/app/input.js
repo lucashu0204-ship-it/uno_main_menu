@@ -1,6 +1,6 @@
 // 指標輸入（觸控/滑鼠）命中判斷
 import { sfx } from '../audio/sfx.js';
-import { EMOTES, H, TABLE_CH, TABLE_CW } from '../config/constants.js';
+import { H, TABLE_CH, TABLE_CW } from '../config/constants.js';
 import { W, emoteMenuGeom, getDrawC } from '../config/layout.js';
 import { btnGeom } from '../render/buttons.js';
 import { canvas } from '../core/canvas.js';
@@ -15,14 +15,15 @@ export class InputMixin {
     const my = (clientY - rect.top) * (H / rect.height);
 
     if (this.screen === "game" && this.emoteMenuOpen && !this.modal) {
-      const { mx1, my1, cols, cw, ch, gap, mw, mh } = emoteMenuGeom();
+      const list = this.myEmotes();
+      const { mx1, my1, cols, rows, cw, ch, gap, mw, mh } = emoteMenuGeom(list.length + 1);
       if (mx >= mx1 && mx <= mx1 + mw && my >= my1 && my <= my1 + mh) {
-        for (let idx = 0; idx < 12; idx++) {
+        for (let idx = 0; idx < rows * cols; idx++) {
           const r = Math.floor(idx / cols), c = idx % cols;
           const bx = mx1 + gap + c * (cw + gap), by = my1 + 40 + gap + r * (ch + gap);
           if (mx >= bx && mx <= bx + cw && my >= by && my <= by + ch) {
-            if (idx < EMOTES.length) this.sendEmote(0, EMOTES[idx]);
-            else { sfx.play("click"); this.emoteMenuOpen = false; }
+            if (idx < list.length) this.sendEmote(0, list[idx]);
+            else if (idx === rows * cols - 1) { sfx.play("click"); this.emoteMenuOpen = false; }
             return;
           }
         }

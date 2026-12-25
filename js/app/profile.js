@@ -1,0 +1,75 @@
+// 個人檔案頁：改名字、選內建頭像、看戰績與成就
+import { sfx } from '../audio/sfx.js';
+import { ACHIEVEMENTS } from '../config/achievements.js';
+import { TITLE_FONT, UI_FONT } from '../config/constants.js';
+import { W } from '../config/layout.js';
+import { AVATARS, PROFILE, setProfileAvatar, setProfileName } from '../config/profile.js';
+import { doneCount } from '../config/progress.js';
+import { STATS, statsRate, statsTotal } from '../config/stats.js';
+import { T } from '../config/theme.js';
+import { ctx } from '../core/canvas.js';
+import { drawFace } from '../render/avatar.js';
+import { rrect, text2 } from '../render/primitives.js';
+import { askText } from '../utils/dialog.js';
+
+const faceSlot = (i) => [W / 2 - 40 + (i % 4) * 124, 190 + Math.floor(i / 4) * 106];
+
+export class ProfileMixin {
+  // 某個座位要畫的頭像：多人看各自選的；單機只有你，電腦沒有頭像
+  faceOf(slot) {
+    const g = this.game;
+    if (this.online) return (g && g.avatars && g.avatars[slot]) || "";
+    return slot === 0 && (!g || g.difficulty !== "tutorial") ? PROFILE.avatar : "";
+  }
+
+  openProfile() {
+    this.modal = "profile"; this.statsFrom = ""; this.lockInput(200);
+    const again = () => { this.openProfile(); if (this.screen === "menu") this.menuDirty = true; };
+    const openTab = (tab) => () => { sfx.play("click"); this.statsFrom = "profile"; this.statsTab = tab; this.statsArm = false; this.backupNote = ""; this.openStats(); };
+    this.ovBtns = [
+      ...AVATARS.map((a, i) => ({ cx: faceSlot(i)[0], cy: faceSlot(i)[1], w: 96, h: 96, style: "invisible", id: `face-${a.id}`, cmd: () => { sfx.play("click"); setProfileAvatar(a.id); again(); } })),
+      { cx: W / 2 + 146, cy: 514, w: 240, h: 44, text: "不使用頭像", style: PROFILE.avatar ? "ghost" : "solid", color: "#2b6e58", px: 19, cmd: () => { sfx.play("click"); setProfileAvatar(""); again(); } },
+      { cx: W / 2 - 310, cy: 404, w: 190, h: 52, text: "改名字", style: "ghost", px: 21, cmd: () => { sfx.play("click"); this.renameProfile(); } },
+      ...[["stats", "戰績"], ["ach", "成就"], ["col", "收藏"]].map(([tab, label], i) => ({ cx: W / 2 + (i - 1) * 220, cy: 580, w: 200, h: 56, text: label, style: "solid", color: "#2b5b7e", px: 23, cmd: openTab(tab) })),
+      { cx: W / 2, cy: 658, w: 200, h: 50, text: "返回", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); if (this.screen === "menu") this.buildMenuButtons(); } }
+    ];
+  }
+
+  async renameProfile() {
+    const v = await askText({ title: "你的名字", placeholder: "最多 12 字", initial: PROFILE.name, maxLength: 12 });
+    if (v === null) return;
+    setProfileName(v);
+    if (this.modal === "profile") this.openProfile();
+  }
+
+  // 從個人檔案打開的戰績頁，關閉後回到個人檔案
+  closeStats() {
+    this.statsArm = false;
+    if (this.statsFrom === "profile") return this.openProfile();
+    this.modal = null; this.lockInput(200);
+  }
+
+  drawProfile() {
+    text2(ctx, W / 2, 58, "個人檔案", 34, T.GOLD, null, "center", TITLE_FONT);
+    const lx = W / 2 - 310;
+    rrect(ctx, lx - 160, 100, lx + 160, 540, 18, T.WOOD, T.GOLD_DARK, 1.5);
+    if (!drawFace(ctx, lx, 196, 72, PROFILE.avatar)) {
+      ctx.save(); ctx.setLineDash([8, 8]); ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, 196, 72, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      text2(ctx, lx, 196, "沒有頭像", 17, T.MUTED, null, "center", UI_FONT, "normal");
+    }
+    text2(ctx, lx, 304, PROFILE.name || "尚未取名", 30, PROFILE.name ? T.PAPER : T.MUTED, null);
+    const title = this.myTitle();
+    if (title) text2(ctx, lx, 344, title, 17, T.GOLD, null, "center", UI_FONT, "normal");
+    const t = statsTotal("rounds");
+    [`局數 ${t.g}　勝率 ${t.g ? statsRate(t) + "%" : "—"}`, `最高連勝 ${STATS.best}`, `成就 ${doneCount()} / ${ACHIEVEMENTS.length}`]
+      .forEach((line, i) => text2(ctx, lx, 460 + i * 28, line, 18, T.PAPER, null, "center", UI_FONT, "normal"));
+
+    text2(ctx, W / 2 + 146, 118, "選擇頭像", 21, T.PAPER, null);
+    AVATARS.forEach((a, i) => {
+      const [x, y] = faceSlot(i), on = PROFILE.avatar === a.id;
+      drawFace(ctx, x, y, 42, a.id, on ? "#ffffff" : T.GOLD_DARK);
+      if (on) { ctx.strokeStyle = T.GOLD; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 49, 0, Math.PI * 2); ctx.stroke(); }
+      text2(ctx, x, y + 58, a.name, 14, on ? T.GOLD : T.MUTED, null, "center", UI_FONT, "normal");
+    });
+  }
+}

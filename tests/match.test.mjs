@@ -87,8 +87,8 @@ const saved = JSON.parse(store.uno_stats_v1);
 check(saved.rounds.normal.g === 3 && saved.matches.normal.w === 1, '戰績應寫入 localStorage');
 app.showMainMenu(); app.showModeSelect(); app.openStats(); await sleep(300);
 check(app.modal === 'stats', '應開啟戰績畫面');
-app.ovBtns[0].cmd(); check(app.statsArm === true, '重設需要二次確認');
-app.ovBtns[0].cmd();
+app.ovBtns.find((b) => b.text === '重設戰績').cmd(); check(app.statsArm === true, '重設需要二次確認');
+app.ovBtns.find((b) => b.text === '再按一次確認重設').cmd();
 check(STATS.rounds.normal.g === 0 && JSON.parse(store.uno_stats_v1).rounds.normal.g === 0, '重設後戰績歸零');
 
 // 單局模式：沒有累計賽，仍記戰績

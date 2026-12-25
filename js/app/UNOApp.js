@@ -12,6 +12,8 @@ import { TutorialMixin } from './tutorial.js';
 import { MatchMixin } from './match.js';
 import { loadSoloRules } from '../config/rules.js';
 import { RulesMixin } from './soloRules.js';
+import { CollectionMixin } from './collection.js';
+import { ProfileMixin } from './profile.js';
 export class UNOApp {
   constructor() {
     this.themeName = "朱漆茶室";
@@ -46,6 +48,7 @@ export class UNOApp {
     this.emoteMenuOpen = false;
     this.emoteCdUntil = 0;
     this.initMatch();
+    this.initCollection();
     this.initNet();
     this.soloRules = loadSoloRules();
     this.showMainMenu();
@@ -76,6 +79,7 @@ export class UNOApp {
     else if (this.modal === "swap") { this.modal = null; this.ovBtns = []; }
     else if (this.modal === "solorules") this.openSoloRules();
     else if (this.modal === "tracks") this.openTracks();
+    else if (this.modal === "profile") this.openProfile();
     else if (this.modal === "online") this.showOnlineMenu();
     else if (this.modal === "lobby") this.showLobby();
     else if (this.modal === "netinfo") this.showNetInfo(this.netNotice);
@@ -127,4 +131,4 @@ export class UNOApp {
   }
 }
 
-applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin);
+applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin, CollectionMixin, ProfileMixin);

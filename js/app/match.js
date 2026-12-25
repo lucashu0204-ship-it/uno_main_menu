@@ -56,15 +56,21 @@ export class MatchMixin {
   openStats() {
     this.modal = "stats"; this.lockInput(200);
     const armed = !!this.statsArm;
+    if (this.statsTab === "ach") { this.ovBtns = this.achBtns(); return; }
+    if (this.statsTab === "col") { this.ovBtns = this.colBtns(); return; }
     this.ovBtns = [
-      { cx: W / 2 - 130, cy: H / 2 + 236, w: 240, h: 58, text: armed ? "再按一次確認重設" : "重設戰績", style: armed ? "solid" : "ghost", color: T.SHU, px: 20,
+      ...this.statsTabBtns(),
+      { cx: W / 2 - 130, cy: H / 2 + 270, w: 240, h: 58, text: armed ? "再按一次確認重設" : "重設戰績", style: armed ? "solid" : "ghost", color: T.SHU, px: 20,
         cmd: () => { sfx.play("click"); if (this.statsArm) { resetStats(); this.statsArm = false; } else this.statsArm = true; this.openStats(); } },
-      { cx: W / 2 + 130, cy: H / 2 + 236, w: 200, h: 58, text: "關閉", style: "solid", color: T.SHU, px: 22,
-        cmd: () => { sfx.play("click"); this.statsArm = false; this.modal = null; this.lockInput(200); } }
+      { cx: W / 2 + 130, cy: H / 2 + 270, w: 200, h: 58, text: "關閉", style: "solid", color: T.SHU, px: 22,
+        cmd: () => { sfx.play("click"); this.closeStats(); } }
     ];
   }
 
-  drawStats(x1, y1, x2) {
+  drawStats(x1, top, x2) {
+    if (this.statsTab === "ach") return this.drawAchievements(x1, top);
+    if (this.statsTab === "col") return this.drawCollection(x1, top);
+    const y1 = top + 44;                                        // 上面留給分頁按鈕
     const cols = [x1 + 50, x1 + 270, x1 + 360, x1 + 450, x1 + 560];
     ctx.strokeStyle = blend(T.GOLD, T.WOOD, 0.55); ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(x1 + 40, y1 + 118); ctx.lineTo(x2 - 40, y1 + 118); ctx.stroke();
@@ -138,6 +144,8 @@ export class MatchMixin {
       const y = y1 + 262 + i * 46, per = R && R.per[seat], isW = seat === g.winner;
       if (isW) rrect(ctx, x1 + 28, y - 20, x2 - 28, y + 20, 8, blend(T.WOOD, T.GOLD, 0.2), null);
       text2(ctx, c.name, y, `${sr.over && seat === champ ? "★ " : ""}${String(g.nameOf(seat)).slice(0, 5)}${seat === 0 ? "（你）" : ""}`, 21, seat === 0 ? T.GOLD : T.PAPER, null, "left");
+      const title = g.titles && g.titles[seat];
+      if (title) text2(ctx, c.name, y + 15, title, 11, T.GOLD, null, "left", UI_FONT, "normal");
       text2(ctx, c.cards, y, isW ? "出完" : (per ? `${per.cards} 張・${per.pts} 分` : "—"), isW ? 20 : 17, isW ? T.GOLD : T.MUTED, null, "center", UI_FONT, "normal");
       text2(ctx, c.pts, y, isW && R ? `+${R.points}` : "—", 22, isW ? T.GOLD : T.MUTED, null);
       for (let k = 0; k < sr.total; k++) {                       // 勝場：每場一顆圓點，贏的那顆點亮

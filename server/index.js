@@ -8,8 +8,8 @@ import { createHub } from './protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = process.env.PORT || 3000;
-const MIME = { '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
-const PUBLIC = [/^\/sw\.js$/, /^\/manifest\.json$/, /^\/icons\/[\w.-]+\.png$/, /^\/$/, /^\/index\.html$/, /^\/css\/[\w.-]+$/, /^\/js\/[\w./-]+\.js$/];
+const MIME = { '.mp3': 'audio/mpeg', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const PUBLIC = [/^\/sw\.js$/, /^\/manifest\.json$/, /^\/icons\/[\w.-]+\.png$/, /^\/$/, /^\/index\.html$/, /^\/css\/[\w.-]+$/, /^\/js\/[\w./-]+\.js$/, /^\/audio\/[^/]+\.mp3$/];
 
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);

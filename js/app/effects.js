@@ -7,7 +7,7 @@ import { canvas, ctx } from '../core/canvas.js';
 import { rrect, text2 } from '../render/primitives.js';
 import { easeOutCubic, hexToRgb } from '../utils/math.js';
 
-const FADE_MS = 620, FADE_OUT = 0.36;   // 切換畫面：總長與其中淡出的比例
+const FADE_MS = 520;   // 切換畫面的交叉淡化長度
 const fxRgba = (hex, a) => { const [r, g, b] = hexToRgb(hex); return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, a))})`; };
 let fxReducedCache = null;
 const fxReducedMotion = () => {      // 系統設定「減少動態效果」時，不震動、不閃暗畫面
@@ -20,6 +20,7 @@ export class EffectsMixin {
     if (!act) { done(); return; }
     const oppPos = getOppPos();
     const drawC = getDrawC();
+    this.trackAction(act);
     const discC = getDiscC();
     if (act.kind === "ban") {                        // 連 ban 接不住：停回合
       const pos = act.player === 0 ? [W / 2, 410] : [oppPos[act.player][0], act.player === 2 ? 232 : 214];
@@ -247,10 +248,11 @@ export class EffectsMixin {
     });
   }
 
-  // 切換畫面（或開新的一局）：舊畫面先淡出到暗，再淡入新畫面
+  // 切換畫面：舊畫面淡出、新畫面同時淡入（交叉淡化，中間不會變暗）
   // 每一格開始繪圖前呼叫：畫布上還是上一格的舊畫面，發現要切換時先留一張快照
   captureFade(now) {
-    const key = this.screen + "|" + (this.screen === "game" ? this.gameKey() : "");
+    const page = this.modal === "profile" || this.modal === "tracks" || this.modal === "solorules" ? this.modal : "";   // 全畫面的子頁面也算換畫面
+    const key = this.screen + "|" + (this.screen === "game" ? this.gameKey() : "") + "|" + page;
     if (key === this.fadeKey) return;
     const first = this.fadeKey === undefined;
     this.fadeKey = key; this.fadeT0 = now; this.fadeSnap = null;
@@ -264,33 +266,20 @@ export class EffectsMixin {
   drawScreenFade(now) {
     const a = this.fadeAlpha(now);
     if (a <= 0) { this.fadeSnap = null; return; }
-    ctx.save();
-    if (this.fadeSnap && (now - this.fadeT0) / FADE_MS < FADE_OUT) {   // 淡出階段：蓋著舊畫面
-      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.fadeSnap, 0, 0); ctx.restore();
-    }
-    ctx.fillStyle = `rgba(10,8,7,${a})`; ctx.fillRect(0, 0, W, H);
-    ctx.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = a; ctx.drawImage(this.fadeSnap, 0, 0); ctx.restore();
   }
 
-  // 黑幕的透明度：前段由 0 漸暗（淡出），後段漸亮（淡入）
+  // 舊畫面還剩多少不透明度（1 → 0）
   fadeAlpha(now) {
-    if (this.fadeT0 == null) return 0;
-    const t = (now - this.fadeT0) / FADE_MS;
-    if (t >= 1) return 0;
-    if (!this.fadeSnap) return 0.94 * Math.pow(1 - t, 1.5);           // 第一個畫面：只有淡入
-    return t < FADE_OUT ? 0.94 * (t / FADE_OUT) : 0.94 * Math.pow(1 - (t - FADE_OUT) / (1 - FADE_OUT), 1.3);
+    if (this.fadeT0 == null || !this.fadeSnap) return 0;
+    const t = Math.max(0, (now - this.fadeT0) / FADE_MS);
+    return t >= 1 ? 0 : 1 - t * t * (3 - 2 * t);
   }
   gameKey() {
     if (!this.game) return "";
     if (!this.game.__fadeId) this.game.__fadeId = (this.fadeSeq = (this.fadeSeq || 0) + 1);
     return String(this.game.__fadeId);
   }
-  fadeAlpha(now) {
-    if (this.fadeT0 == null) return 0;
-    const t = (now - this.fadeT0) / 320;
-    return t >= 1 ? 0 : 0.92 * Math.pow(1 - t, 1.6);
-  }
-
   drawFx(now) {
     if (!this.fx || this.fx.length === 0) return;
     const spawn = [];

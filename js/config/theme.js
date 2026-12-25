@@ -3,8 +3,12 @@
 export const THEMES = {
   "朱漆茶室": { INK: "#141210", TATAMI: "#1b2821", TATAMI_D: "#101814", LACQUER: "#5c1916", LACQUER_IN: "#2a1210", GOLD: "#d4af37", GOLD_DARK: "#8c6d1f", SHU: "#c83e37", PAPER: "#f3ead8", WOOD: "#2b2118", MUTED: "#a39887" },
   "月見夜櫻": { INK: "#0e0d15", TATAMI: "#19182b", TATAMI_D: "#0f0e1a", LACQUER: "#3c234d", LACQUER_IN: "#1f1229", GOLD: "#e6c36e", GOLD_DARK: "#8f7538", SHU: "#d95b72", PAPER: "#f5eef2", WOOD: "#241d33", MUTED: "#9c94ad" },
-  "枯山水竹": { INK: "#121714", TATAMI: "#233329", TATAMI_D: "#15211a", LACQUER: "#3b4f42", LACQUER_IN: "#1d2922", GOLD: "#c9b37e", GOLD_DARK: "#7d6e49", SHU: "#b84a39", PAPER: "#f2efe9", WOOD: "#28332c", MUTED: "#9aa69e" }
+  "枯山水竹": { INK: "#121714", TATAMI: "#233329", TATAMI_D: "#15211a", LACQUER: "#3b4f42", LACQUER_IN: "#1d2922", GOLD: "#c9b37e", GOLD_DARK: "#7d6e49", SHU: "#b84a39", PAPER: "#f2efe9", WOOD: "#28332c", MUTED: "#9aa69e" },
+  // 以下兩款要用成就解鎖
+  "藍染": { INK: "#0c1220", TATAMI: "#14233b", TATAMI_D: "#0b1526", LACQUER: "#1f4a78", LACQUER_IN: "#10253f", GOLD: "#d8c48a", GOLD_DARK: "#8a7a4c", SHU: "#c9574a", PAPER: "#eef2f4", WOOD: "#17233a", MUTED: "#93a3b8" },
+  "金屏": { INK: "#17110a", TATAMI: "#3a2c12", TATAMI_D: "#221a0b", LACQUER: "#8a6a1f", LACQUER_IN: "#4a3810", GOLD: "#f0d274", GOLD_DARK: "#a58a3a", SHU: "#a8322a", PAPER: "#fbf3df", WOOD: "#2d2210", MUTED: "#bfae86" }
 };
 export let T = { ...THEMES["朱漆茶室"] };
 
-export function setTheme(name) { T = { ...THEMES[name] }; }
+export const BASE_THEMES = ["朱漆茶室", "月見夜櫻", "枯山水竹"];
+export function setTheme(name) { if (THEMES[name]) T = { ...THEMES[name] }; }

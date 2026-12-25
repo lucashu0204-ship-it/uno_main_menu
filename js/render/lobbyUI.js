@@ -1,5 +1,6 @@
 // 多人連線畫面：連線選單、大廳、連線提示、結算排名、玩家頭像（印章風）
 import { RULE_LIST, ruleSummary } from '../config/rules.js';
+import { drawFace } from './avatar.js';
 import { TITLE_FONT, UI_FONT } from '../config/constants.js';
 import { H } from '../config/constants.js';
 import { W } from '../config/layout.js';
@@ -139,9 +140,10 @@ export function drawLobby(ctx, app, now) {
       rrect(ctx, x1, y1, x2, y2, 16, blend(T.WOOD, T.INK, 0.2), me ? T.GOLD : T.GOLD_DARK, me ? 3.5 : 2);
       rrect(ctx, x1 + 8, y1 + 8, x2 - 8, y2 - 8, 11, null, rgba(T.GOLD, me ? 0.4 : 0.2), 1);
       rrect(ctx, x1 + 32, y1 + 22, host && !p.host ? x2 - 84 : x2 - 32, y1 + 28, 3, seatColor(i), null);
-      drawAvatar(ctx, cx, y1 + 84, 46, p.name, i, me ? 0.5 + 0.5 * Math.sin(now / 500) : 0.15);
+      drawFace(ctx, cx, y1 + 78, 44, p.avatar, me ? T.GOLD : T.GOLD_DARK);   // 沒選頭像就不畫
       if (host && !p.host) pill(ctx, x2 - 44, y1 + 26, 60, '踢出', '#7a1d18', T.PAPER);
-      text2(ctx, cx, y1 + 146, String(p.name).slice(0, 8), 26, T.PAPER, null);
+      text2(ctx, cx, y1 + (p.title ? 141 : 146), String(p.name).slice(0, 8), 26, T.PAPER, null);
+      if (p.title) text2(ctx, cx, y1 + 165, p.title, 13, T.GOLD, null, 'center', UI_FONT, 'normal');
       if (p.away) pill(ctx, cx, y1 + 184, 128, '離線・保留座位', '#7a1d18', T.PAPER);
       else if (p.host && me) { pill(ctx, cx - 36, y1 + 184, 60, '房主', T.GOLD, '#3a2a08'); pill(ctx, cx + 36, y1 + 184, 60, '你', T.SHU, T.PAPER); }
       else if (p.host) pill(ctx, cx, y1 + 184, 64, '房主', T.GOLD, '#3a2a08');
@@ -185,9 +187,9 @@ export function drawRanking(ctx, g, y) {
   order.forEach((p, rank) => {
     const x = x0 + rank * (cw + gap), win = p === g.winner;
     rrect(ctx, x, y, x + cw, y + 64, 10, win ? '#5a4210' : T.WOOD, win ? T.GOLD : T.GOLD_DARK, win ? 2.5 : 1.2);
-    drawAvatar(ctx, x + 32, y + 33, 18, g.nameOf(p), g.serverIdx ? g.serverIdx(p) : p);
-    text2(ctx, x + 58, y + 23, String(g.nameOf(p) || '').slice(0, 5) + (p === 0 ? '（你）' : ''), 15, win ? T.GOLD : T.PAPER, null, 'left', UI_FONT, 'normal');
-    text2(ctx, x + 58, y + 46, win ? '冠軍' : `剩 ${g.hands[p].length} 張`, 14, win ? T.GOLD : T.MUTED, null, 'left', UI_FONT, 'normal');
+    const face = drawFace(ctx, x + 32, y + 33, 18, g.avatars && g.avatars[p]), tx = x + (face ? 58 : 14);
+    text2(ctx, tx, y + 23, String(g.nameOf(p) || '').slice(0, 5) + (p === 0 ? '（你）' : ''), 15, win ? T.GOLD : T.PAPER, null, 'left', UI_FONT, 'normal');
+    text2(ctx, tx, y + 46, win ? '冠軍' : `剩 ${g.hands[p].length} 張`, 14, win ? T.GOLD : T.MUTED, null, 'left', UI_FONT, 'normal');
     ctx.fillStyle = medal[rank]; ctx.strokeStyle = T.INK; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(x + 9, y + 9, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     text2(ctx, x + 9, y + 10, String(rank + 1), 14, rank < 3 ? '#2a1a05' : T.PAPER, null);

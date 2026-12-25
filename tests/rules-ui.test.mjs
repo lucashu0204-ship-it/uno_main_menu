@@ -71,10 +71,11 @@ check(sg().currentPlayer === 1 && sg().hands[0].length === 2, '搶出後由你�
 // ---- 大手牌 ----
 await sleep(900);
 app.openSettings(); await sleep(250);
-const big = app.ovBtns.find((b) => /^手牌大小/.test(b.text));
-check(big && big.text === '手牌大小：正常', '設定裡應有「手牌大小」');
+app.ovBtns.find((b) => b.text === '畫面').cmd(); await sleep(60);
+const big = app.ovBtns.find((b) => b.id === 'hand-big');
+check(big && app.ovBtns.find((b) => b.id === 'hand-normal').style === 'solid', '設定「畫面」分頁有手牌大小（預設正常）');
 big.cmd(); await sleep(60);
-check(app.ovBtns.some((b) => b.text === '手牌大小：大') && store.uno_bighand === '1', '切成大並記住');
+check(app.ovBtns.find((b) => b.id === 'hand-big').style === 'solid' && store.uno_bighand === '1', '切成大並記住');
 app.modal = null; await sleep(100);
 check(app.handLayout && app.handLayout[3] === Math.round(CW * 1.3), `手牌應放大（寬 ${app.handLayout && app.handLayout[3]}）`);
 check(app.handLayout[4] + app.handLayout[5] <= 720, '放大後手牌不超出畫面');

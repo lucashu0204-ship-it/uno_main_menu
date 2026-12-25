@@ -101,21 +101,45 @@ export function drawCard(ctx, x, y, w, h, card, dim = 0, glow = null) {
     drawColorMark(ctx, card.color, x + w * 0.81, y + h * 0.72, mr, fill);
   }
 }
-export function drawBack(ctx, x, y, w, h, dim = 0) {
+// 牌背樣式（成就解鎖）：底色、內框、中央圓；pattern 為底紋
+export const BACK_STYLE = { id: "classic" };
+const BACK_LOOKS = {
+  classic: { base: "#1a1412", disc: null, ring: null, text: null },
+  sakura:  { base: "#5a1f36", disc: "#e58aa4", ring: "#fbe3ea", text: "#5a1f36", pattern: "petal" },
+  wave:    { base: "#12355c", disc: "#1f5f8f", ring: "#e8f1f8", text: "#f3ead8", pattern: "wave" },
+  enso:    { base: "#ece4d2", disc: "#1a1412", ring: "#8c1f1a", text: "#f3ead8" },
+  asanoha: { base: "#1d4a3a", disc: "#c83e37", ring: "#e9dcae", text: "#fff4d6", pattern: "hemp" },
+  gold:    { base: "#b8902f", disc: "#3b0a10", ring: "#fff0b8", text: "#f4d35e", pattern: "hemp" }
+};
+
+export function drawBack(ctx, x, y, w, h, dim = 0, style = BACK_STYLE.id) {
+  const look = BACK_LOOKS[style] || BACK_LOOKS.classic;
   const d = (c) => (dim ? blend(c, T.INK, dim) : c);
   const r = w * 0.10;
   rrect(ctx, x + 2, y + 3, x + w + 2, y + h + 3, r, "#080706", null);
   rrect(ctx, x, y, x + w, y + h, r, d(T.PAPER), null);
   const pad = w * 0.06;
-  rrect(ctx, x + pad, y + pad, x + w - pad, y + h - pad, r * 0.7, d("#1a1412"), null);
+  rrect(ctx, x + pad, y + pad, x + w - pad, y + h - pad, r * 0.7, d(look.base), null);
+  const cx = x + w / 2, cy = y + h / 2, mr = Math.min(w, h) * 0.30;
+  if (look.pattern && h >= 60) {
+    ctx.save(); ctx.beginPath(); ctx.rect(x + pad * 1.5, y + pad * 1.5, w - pad * 3, h - pad * 3); ctx.clip();
+    ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.fillStyle = "rgba(255,225,235,0.22)"; ctx.lineWidth = 1;
+    const u = w / 4;
+    for (let row = 0; row * u * 0.8 < h; row++) for (let col = 0; col <= 4; col++) {
+      const px = x + col * u + (row % 2 ? u / 2 : 0), py = y + row * u * 0.8;
+      if (look.pattern === "wave") { for (const k of [0.62, 0.4]) { ctx.beginPath(); ctx.arc(px, py, u * k, Math.PI, Math.PI * 2); ctx.stroke(); } }
+      else if (look.pattern === "hemp") { for (let a = 0; a < 3; a++) { const t = (a * Math.PI) / 3; ctx.beginPath(); ctx.moveTo(px - Math.cos(t) * u / 2, py - Math.sin(t) * u / 2); ctx.lineTo(px + Math.cos(t) * u / 2, py + Math.sin(t) * u / 2); ctx.stroke(); } }
+      else if ((row + col) % 2 === 0) { for (let a = 0; a < 5; a++) { const t = (a * Math.PI * 2) / 5; ctx.beginPath(); ctx.arc(px + Math.cos(t) * u * 0.14, py + Math.sin(t) * u * 0.14, u * 0.09, 0, Math.PI * 2); ctx.fill(); } }
+    }
+    ctx.restore();
+  }
   const ipad = w * 0.11;
   rrect(ctx, x + ipad, y + ipad, x + w - ipad, y + h - ipad, r * 0.5, null, d(T.GOLD_DARK), 1);
-  const cx = x + w / 2, cy = y + h / 2, mr = Math.min(w, h) * 0.30;
-  ctx.fillStyle = d(T.SHU); ctx.strokeStyle = d(T.GOLD); ctx.lineWidth = Math.max(1, w * 0.025);
+  ctx.fillStyle = d(look.disc || T.SHU); ctx.strokeStyle = d(look.ring || T.GOLD); ctx.lineWidth = Math.max(1, w * (style === "enso" ? 0.07 : 0.025));
   ctx.beginPath(); ctx.arc(cx, cy, mr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   if (h >= 80) {
     ctx.font = `bold ${Math.round(h * 0.16)}px ${TITLE_FONT}`;
-    ctx.fillStyle = d(T.GOLD); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = d(look.text || T.GOLD); ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("UNO", cx, cy);
   }
 }

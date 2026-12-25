@@ -47,3 +47,14 @@ export function loadMatchTarget() {
   return 0;
 }
 export function saveMatchTarget(v) { try { localStorage.setItem(STATS_TARGET_KEY, String(v)); } catch { /* 無儲存空間 */ } }
+
+// 匯入備份：每一項取較大值（不會讓現有紀錄變少）
+export function importStats(raw) {
+  if (!raw || typeof raw !== "object") return;
+  for (const grp of ["rounds", "matches"]) for (const d of STATS_DIFFS) if (raw[grp] && raw[grp][d]) {
+    STATS[grp][d].g = Math.max(STATS[grp][d].g, raw[grp][d].g | 0);
+    STATS[grp][d].w = Math.max(STATS[grp][d].w, Math.min(raw[grp][d].w | 0, raw[grp][d].g | 0));
+  }
+  for (const k of ["streak", "best", "points", "bestRound"]) STATS[k] = Math.max(STATS[k], raw[k] | 0);
+  statsSave();
+}

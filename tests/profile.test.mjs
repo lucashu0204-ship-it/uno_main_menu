@@ -1,0 +1,89 @@
+// 個人檔案（名字、內建頭像）、設定分頁、交叉淡化、多人頭像同步
+import fs from 'node:fs';
+const store = { uno_name: '舊暱稱' };
+globalThis.localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; } };
+const deep = () => new Proxy(function () {}, { get: (t, p) => (p === Symbol.toPrimitive ? () => 0 : deep()), apply: () => deep(), set: () => true });
+const canvas = { getContext: () => deep(), addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1360, height: 720 }) };
+let frame = null; const errors = []; let answer = '小明';
+Object.assign(globalThis, { window: globalThis, document: { getElementById: () => canvas, documentElement: {}, createElement: () => ({ getContext: () => deep() }) },
+  innerWidth: 1360, innerHeight: 720, devicePixelRatio: 1, PointerEvent: function () {}, addEventListener() {}, requestAnimationFrame: (f) => { frame = f; }, __askText: async () => answer });
+await import('../js/main.js');
+const { PROFILE, AVATARS } = await import('../js/config/profile.js');
+const { Room } = await import('../server/Room.js');
+const { NetGame } = await import('../js/net/NetGame.js');
+const app = globalThis.__uno;
+const tick = () => { const f = frame; frame = null; try { f && f(performance.now()); } catch (e) { errors.push(e); } };
+setInterval(tick, 16);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0; const check = (ok, msg) => { if (!ok) { console.error('FAIL:', msg); fails++; } };
+const btn = (t) => app.ovBtns.find((b) => b.text === t || b.id === t);
+
+check(PROFILE.name === '舊暱稱' && PROFILE.avatar === '', '沿用舊暱稱；預設沒有頭像');
+check(AVATARS.length === 12 && new Set(AVATARS.map((a) => a.id)).size === 12, '12 款內建頭像');
+
+// ---- 主畫面 → 個人檔案 ----
+app.modal = null; app.showMainMenu(); await sleep(100);
+const chip = app.btns.find((b) => b.id === 'profile');
+check(!!chip, '主畫面應有個人檔案入口');
+chip.cmd(); await sleep(100);
+check(app.modal === 'profile' && app.ovBtns.filter((b) => /^face-/.test(b.id || '')).length === 12, '個人檔案頁有 12 個頭像可選');
+btn('改名字').cmd(); await sleep(80);
+check(PROFILE.name === '小明' && store.uno_name === '小明', '可直接改名字');
+btn('face-fox').cmd(); await sleep(60);
+check(PROFILE.avatar === 'fox' && JSON.parse(store.uno_profile_v1).avatar === 'fox', '選頭像並記住');
+check(app.faceOf(0) === 'fox' && app.faceOf(1) === '' && app.faceOf(3) === '', '單機只有你有頭像，電腦沒有');
+btn('不使用頭像').cmd(); await sleep(60);
+check(PROFILE.avatar === '' && app.faceOf(0) === '', '可以改回沒有頭像');
+btn('face-cat').cmd(); await sleep(60);
+for (const tab of ['戰績', '成就', '收藏']) {
+  btn(tab).cmd(); await sleep(80);
+  check(app.modal === 'stats' && app.statsTab === { 戰績: 'stats', 成就: 'ach', 收藏: 'col' }[tab], `從個人檔案打開「${tab}」`);
+  btn('關閉').cmd(); await sleep(60);
+  check(app.modal === 'profile', `關閉「${tab}」後回到個人檔案`);
+}
+btn('返回').cmd();
+check(app.modal === null, '返回主畫面');
+app.showModeSelect();
+check(!app.btns.some((b) => /戰績/.test(b.text)), '戰績已移進個人檔案');
+
+// ---- 切換畫面：交叉淡化 ----
+await sleep(700); app.showMainMenu(); await sleep(60);
+const a1 = app.fadeAlpha(performance.now()); await sleep(200); const a2 = app.fadeAlpha(performance.now()); await sleep(450);
+check(a1 > 0.85 && a1 > a2 && a2 > 0 && app.fadeAlpha(performance.now()) === 0, `舊畫面應平滑淡出（${a1.toFixed(2)} → ${a2.toFixed(2)} → 0）`);
+
+// 各畫面模組不可有同名方法（後者會默默蓋掉前者）
+{
+  const seen = new Map();
+  for (const f of fs.readdirSync(new URL('../js/app/', import.meta.url))) for (const m of fs.readFileSync(new URL(`../js/app/${f}`, import.meta.url), 'utf8').matchAll(/^  (?:async )?([A-Za-z_]\w*)\([^)]*\)\s*\{/gm)) {
+    if (!['if', 'for', 'switch', 'while', 'constructor'].includes(m[1])) seen.set(m[1], [...(seen.get(m[1]) || []), f]);
+  }
+  const dup = [...seen].filter(([, files]) => files.length > 1);
+  check(dup.length === 0, `畫面模組有同名方法：${JSON.stringify(dup)}`);
+}
+
+// ---- 設定分頁 ----
+app.openSettings(); await sleep(100);
+check(btn('聲音') && btn('畫面') && btn('選曲') && btn('bgm') && !btn('hand-big'), '聲音分頁');
+btn('畫面').cmd(); await sleep(60);
+check(btn('hand-big') && btn('colorblind') && btn('朱漆茶室') && !btn('選曲'), '畫面分頁');
+btn('聲音').cmd(); await sleep(60); check(!!btn('選曲'), '可切回聲音分頁');
+btn('確定').cmd(); check(app.modal === null, '確定後關閉');
+
+// ---- 多人：頭像同步，不合法的值丟掉 ----
+{
+  const box = {}; const room = new Room('P', (id, m) => (box[id] ||= []).push(m), { botDelay: 100000, turnLimit: 0 });
+  const last = (id, t) => (box[id] || []).filter((m) => m.t === t).at(-1);
+  room.join('A', '甲', '', 'fox'); room.join('B', '乙', '', 'data:image/png;base64,AAAA');
+  const players = last('A', 'lobby').players;
+  check(players[0].avatar === 'fox' && players[1].avatar === '', `只接受內建頭像：${players.map((p) => p && p.avatar)}`);
+  room.start('A');
+  const st = last('B', 'state'), n = new NetGame(); n.apply(st);
+  check(st.avatars[0] === 'fox' && st.avatars.slice(1).every((v) => v === ''), '電腦與沒選的人沒有頭像');
+  check(n.avatars[n.slotOf ? n.slotOf(0) : 3] === 'fox', '客戶端把頭像對到正確的座位');
+  room.close();
+}
+app.startNewGame('normal'); await sleep(900);
+check(app.faceOf(0) === 'cat' && [1, 2, 3].every((p) => app.faceOf(p) === ''), '對局中只有你顯示頭像');
+
+check(errors.length === 0, '不應有例外：' + errors.map((e) => e.stack).join('\n'));
+console.log(`profile test ${fails ? 'FAILED' : 'OK'}`); process.exit(fails ? 1 : 0);
