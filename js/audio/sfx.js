@@ -5,15 +5,24 @@ import { programFor } from './score.js';
 const savedTrack = (k) => { try { return localStorage.getItem(k) || 'loop'; } catch { return 'loop'; } };
 import { midi } from './score.js';
 
+// 音量與開關記在這台裝置
+const AUDIO_KEY = 'uno_audio_v1';
+const savedAudio = () => { try { return JSON.parse(localStorage.getItem(AUDIO_KEY)) || {}; } catch { return {}; } };
+const level = (v, d) => (Number.isFinite(v) ? Math.max(0, Math.min(20, v)) : d);
+
 export class SoundEngine {
   constructor() {
     this.ctx = null; this.music = null; this.sfxOut = null;
     this.voiceOut = null; this.voiceBuffers = new Map(); this.voiceLoad = null;
-    this.volume = 12; this._bgmVolume = 10; this.bgmEnabled = true;
+    const a = savedAudio();
+    this._volume = level(a.sfx, 12); this._bgmVolume = level(a.bgm, 10); this.bgmEnabled = a.on !== false;
     this.scene = 'menu'; this.menuTrack = savedTrack('uno_track_menu'); this.gameTrack = savedTrack('uno_track_game');
   }
   get bgmVolume() { return this._bgmVolume; }
-  set bgmVolume(v) { this._bgmVolume = v; this.applyMusicVolume(); }
+  set bgmVolume(v) { this._bgmVolume = v; this.applyMusicVolume(); this.saveAudio(); }
+  get volume() { return this._volume; }
+  set volume(v) { this._volume = v; this.saveAudio(); }
+  saveAudio() { try { localStorage.setItem(AUDIO_KEY, JSON.stringify({ sfx: this._volume, bgm: this._bgmVolume, on: this.bgmEnabled })); } catch { /* 無儲存空間 */ } }
   get bgmTimer() { return this.music && this.music.timer; }
 
   init() {
@@ -45,6 +54,7 @@ export class SoundEngine {
   stopBGM() { if (this.music) { this.music.setVolume(0); this.music.stop(); } }
   toggleBGM() {
     this.bgmEnabled = !this.bgmEnabled;
+    this.saveAudio();
     if (this.bgmEnabled) { this.init(); this.startBGM(); } else this.stopBGM();
   }
 

@@ -19,14 +19,14 @@ let fails = 0; const check = (ok, msg) => { if (!ok) { console.error('FAIL:', ms
 const btn = (t) => app.ovBtns.find((b) => b.text === t || b.id === t);
 
 check(PROFILE.name === '舊暱稱' && PROFILE.avatar === '', '沿用舊暱稱；預設沒有頭像');
-check(AVATARS.length === 12 && new Set(AVATARS.map((a) => a.id)).size === 12, '12 款內建頭像');
+check(AVATARS.length === 20 && new Set(AVATARS.map((a) => a.id)).size === 20, '20 款內建頭像');
 
 // ---- 主畫面 → 個人檔案 ----
 app.modal = null; app.showMainMenu(); await sleep(100);
 const chip = app.btns.find((b) => b.id === 'profile');
 check(!!chip, '主畫面應有個人檔案入口');
 chip.cmd(); await sleep(100);
-check(app.modal === 'profile' && app.ovBtns.filter((b) => /^face-/.test(b.id || '')).length === 12, '個人檔案頁有 12 個頭像可選');
+check(app.modal === 'profile' && app.ovBtns.filter((b) => /^face-/.test(b.id || '')).length === 20, '個人檔案頁有 20 個頭像可選');
 btn('改名字').cmd(); await sleep(80);
 check(PROFILE.name === '小明' && store.uno_name === '小明', '可直接改名字');
 btn('face-fox').cmd(); await sleep(60);
@@ -84,6 +84,29 @@ btn('確定').cmd(); check(app.modal === null, '確定後關閉');
 }
 app.startNewGame('normal'); await sleep(900);
 check(app.faceOf(0) === 'cat' && [1, 2, 3].every((p) => app.faceOf(p) === ''), '對局中只有你顯示頭像');
+
+// ---- 設定會儲存 ----
+{
+  const { sfx, SoundEngine } = await import('../js/audio/sfx.js');
+  sfx.volume = 4; sfx.bgmVolume = 6; sfx.toggleBGM();
+  const again = new SoundEngine();
+  check(again.volume === 4 && again.bgmVolume === 6 && again.bgmEnabled === false, '音量與音樂開關重開後保留');
+  app.modal = null; app.showMainMenu(); app.settingsTab = 'view'; app.openSettings(); btn('月見夜櫻').cmd();
+  app.themeName = ''; app.applyEquipped();
+  check(store.uno_theme === '月見夜櫻' && app.themeName === '月見夜櫻', '主題重開後保留');
+}
+
+// ---- 沒取名：每次進房前提示，跳過不存 ----
+{
+  const { setProfileName } = await import('../js/config/profile.js');
+  for (const old of ['', '玩家']) {
+    setProfileName(old); answer = '';
+    check(await app.getPlayerName() === '玩家' && PROFILE.name === old, '留空用預設名且不存檔');
+  }
+  answer = null; check(await app.getPlayerName() === null, '取消就不進房');
+  answer = '阿明'; check(await app.getPlayerName() === '阿明' && PROFILE.name === '阿明', '取名後儲存');
+  answer = null; check(await app.getPlayerName() === '阿明', '取過名就不再問');
+}
 
 check(errors.length === 0, '不應有例外：' + errors.map((e) => e.stack).join('\n'));
 console.log(`profile test ${fails ? 'FAILED' : 'OK'}`); process.exit(fails ? 1 : 0);

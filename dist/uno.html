@@ -61,6 +61,13 @@ let T = { ...THEMES["朱漆茶室"] };
 const BASE_THEMES = ["朱漆茶室", "月見夜櫻", "枯山水竹"];
 function setTheme(name) { if (THEMES[name]) T = { ...THEMES[name] }; }
 
+// 設定裡選的基本主題記在這台裝置（成就主題另外記在收藏裡）
+function savedBaseTheme() {
+  try { const v = localStorage.getItem('uno_theme'); if (BASE_THEMES.includes(v)) return v; } catch { /* 無儲存空間 */ }
+  return BASE_THEMES[0];
+}
+function saveBaseTheme(name) { try { localStorage.setItem('uno_theme', name); } catch { /* 無儲存空間 */ } }
+
 // ===== js/utils/math.js =====
 // 顏色混合與緩動函式
 
@@ -1214,15 +1221,24 @@ class Music {
 
 const savedTrack = (k) => { try { return localStorage.getItem(k) || 'loop'; } catch { return 'loop'; } };
 
+// 音量與開關記在這台裝置
+const AUDIO_KEY = 'uno_audio_v1';
+const savedAudio = () => { try { return JSON.parse(localStorage.getItem(AUDIO_KEY)) || {}; } catch { return {}; } };
+const level = (v, d) => (Number.isFinite(v) ? Math.max(0, Math.min(20, v)) : d);
+
 class SoundEngine {
   constructor() {
     this.ctx = null; this.music = null; this.sfxOut = null;
     this.voiceOut = null; this.voiceBuffers = new Map(); this.voiceLoad = null;
-    this.volume = 12; this._bgmVolume = 10; this.bgmEnabled = true;
+    const a = savedAudio();
+    this._volume = level(a.sfx, 12); this._bgmVolume = level(a.bgm, 10); this.bgmEnabled = a.on !== false;
     this.scene = 'menu'; this.menuTrack = savedTrack('uno_track_menu'); this.gameTrack = savedTrack('uno_track_game');
   }
   get bgmVolume() { return this._bgmVolume; }
-  set bgmVolume(v) { this._bgmVolume = v; this.applyMusicVolume(); }
+  set bgmVolume(v) { this._bgmVolume = v; this.applyMusicVolume(); this.saveAudio(); }
+  get volume() { return this._volume; }
+  set volume(v) { this._volume = v; this.saveAudio(); }
+  saveAudio() { try { localStorage.setItem(AUDIO_KEY, JSON.stringify({ sfx: this._volume, bgm: this._bgmVolume, on: this.bgmEnabled })); } catch { /* 無儲存空間 */ } }
   get bgmTimer() { return this.music && this.music.timer; }
 
   init() {
@@ -1254,6 +1270,7 @@ class SoundEngine {
   stopBGM() { if (this.music) { this.music.setVolume(0); this.music.stop(); } }
   toggleBGM() {
     this.bgmEnabled = !this.bgmEnabled;
+    this.saveAudio();
     if (this.bgmEnabled) { this.init(); this.startBGM(); } else this.stopBGM();
   }
 
@@ -1341,6 +1358,9 @@ const sfx = new SoundEngine();
 let W = 1360;
 function setW(v) { W = v; }
 
+// 手機橫向的圓角 / 瀏海：靠邊的按鈕與文字往內縮這麼多
+const EDGE = 28;
+
 function getOppPos() { return { 1: [148, 330], 2: [W / 2, 134], 3: [W - 148, 330] }; }
 function getDrawC() { return [W / 2 - 102, 335]; }
 function getDiscC() { return [W / 2 + 102, 335]; }
@@ -1348,7 +1368,7 @@ function getDiscC() { return [W / 2 + 102, 335]; }
 // 語錄選單：靠右（拇指好按），格子夠大
 function emoteMenuGeom(slots = 12) {
   const cols = 3, rows = Math.max(4, Math.ceil(slots / cols)), cw = 188, ch = 64, gap = 8, mw = cols * cw + (cols + 1) * gap, mh = rows * ch + (rows + 1) * gap + 40;
-  return { cols, rows, cw, ch, gap, mw, mh, mx1: W - 24 - mw, my1: 482 - mh };
+  return { cols, rows, cw, ch, gap, mw, mh, mx1: W - 24 - EDGE - mw, my1: 482 - mh };
 }
 
 // ===== js/config/achievements.js =====
@@ -1735,8 +1755,8 @@ class ScreensMixin {
     this.btns = [
       { cx: lx, cy: 452, w: 340, h: 66, text: "開始遊戲", style: "solid", color: T.SHU, px: 26, disabled: false, cmd: () => { sfx.play("click"); this.showModeSelect(); } },
       { cx: lx, cy: 534, w: 340, h: 56, text: "設定與主題", style: "ghost", px: 21, disabled: false, cmd: () => { sfx.play("click"); this.openSettings(); } },
-      { cx: 174, cy: 44, w: 300, h: 60, text: "", id: "profile", style: "ghost", px: 21, disabled: false, cmd: () => { sfx.play("click"); this.openProfile(); } },
-      { cx: W - 100, cy: 42, w: 150, h: 54, compact: true, text: "全螢幕", icon: "full", style: "ghost", px: 20, disabled: !canFullscreen(), cmd: () => { sfx.play("click"); toggleFullscreen(); } }
+      { cx: 174 + EDGE, cy: 50, w: 300, h: 60, text: "", id: "profile", style: "ghost", px: 21, disabled: false, cmd: () => { sfx.play("click"); this.openProfile(); } },
+      { cx: W - 100 - EDGE, cy: 48, w: 150, h: 54, compact: true, text: "全螢幕", icon: "full", style: "ghost", px: 20, disabled: !canFullscreen(), cmd: () => { sfx.play("click"); toggleFullscreen(); } }
     ];
   }
 
@@ -1822,16 +1842,16 @@ class ScreensMixin {
       { id: "settings", text: "設定",   icon: "gear", cmd: () => { sfx.play("click"); this.openSettings(); } },
       { id: "full",     text: "全螢幕", icon: "full", disabled: !canFullscreen(), cmd: () => { sfx.play("click"); toggleFullscreen(); } },
     ].map((b) => ({ ...b, cy: 92, w: 120, h: 54, compact: true, style: "ghost", px: 20, disabled: !!b.disabled }));
-    let right = W - 14;
+    let right = W - 14 - EDGE;
     for (const b of top) { const w = btnGeom(b).w; b.cx = right - w / 2; right -= w + 10; }
     this.btns = [
       ...top,
       // 左下：整理 / 抽牌（左手拇指）
-      { id: "sort",  cx: 109, cy: 554, w: 190, h: 64, text: "理牌", icon: "sort", style: "ghost", px: 24, disabled: false, cmd: () => this.onSortHand() },
-      { id: "draw",  cx: 109, cy: 638, w: 190, h: 84, text: "抽牌", icon: "draw", style: "solid", color: "#2b5b7e", px: 30, disabled: false, cmd: () => this.onPlayerDraw() },
+      { id: "sort",  cx: 109 + EDGE, cy: 546, w: 190, h: 64, text: "理牌", icon: "sort", style: "ghost", px: 24, disabled: false, cmd: () => this.onSortHand() },
+      { id: "draw",  cx: 109 + EDGE, cy: 630, w: 190, h: 84, text: "抽牌", icon: "draw", style: "solid", color: "#2b5b7e", px: 30, disabled: false, cmd: () => this.onPlayerDraw() },
       // 右下：UNO!（右手拇指）與語錄
-      { id: "uno",   cx: W - 120, cy: 630, w: 210, h: 90, text: "UNO!", style: "solid", color: T.SHU, px: 40, disabled: false, cmd: () => this.onCallUno() },
-      { id: "emote", cx: W - 120, cy: 528, w: 190, h: 64, text: "語錄", icon: "chat", style: "ghost", px: 22, disabled: false, cmd: () => this.toggleEmoteMenu() },
+      { id: "uno",   cx: W - 120 - EDGE, cy: 622, w: 210, h: 90, text: "UNO!", style: "solid", color: T.SHU, px: 40, disabled: false, cmd: () => this.onCallUno() },
+      { id: "emote", cx: W - 120 - EDGE, cy: 520, w: 190, h: 64, text: "語錄", icon: "chat", style: "ghost", px: 22, disabled: false, cmd: () => this.toggleEmoteMenu() },
     ];
   }
 
@@ -1892,7 +1912,7 @@ class ScreensMixin {
       ...BASE_THEMES.map((tname, i) => ({
         cx: cx - 102 + i * 160, cy: y1 + 204, w: 150, h: 56, text: tname, style: tname === this.themeName ? "solid" : "ghost", color: tname === this.themeName ? T.SHU : T.WOOD, px: 20,
         cmd: () => {
-          sfx.play("click"); this.themeName = tname; setTheme(tname); PROGRESS.equip.theme = ""; saveProgress();
+          sfx.play("click"); this.themeName = tname; setTheme(tname); saveBaseTheme(tname); PROGRESS.equip.theme = ""; saveProgress();
           if (this.screen === "menu") this.buildMenuButtons();
           else if (this.screen === "mode") this.buildModeButtons();
           else if (this.screen === "game") this.setupGameButtons();
@@ -2963,7 +2983,9 @@ function drawBack(ctx, x, y, w, h, dim = 0, style = BACK_STYLE.id) {
 const AVATARS = [
   { id: "sakura", name: "櫻", bg: "#8c2f52" }, { id: "moon", name: "月", bg: "#1f3a5f" }, { id: "fuji", name: "富士", bg: "#2b5b7e" }, { id: "wave", name: "波", bg: "#12506b" },
   { id: "bamboo", name: "竹", bg: "#24503a" }, { id: "tea", name: "茶", bg: "#6b4a2b" }, { id: "lantern", name: "燈籠", bg: "#2b1d33" }, { id: "fan", name: "扇", bg: "#7a3b1d" },
-  { id: "cat", name: "貓", bg: "#3d3d4a" }, { id: "fox", name: "狐", bg: "#4a2a5a" }, { id: "fish", name: "鯉", bg: "#1d4a55" }, { id: "daruma", name: "達摩", bg: "#5a4a14" }
+  { id: "cat", name: "貓", bg: "#3d3d4a" }, { id: "fox", name: "狐", bg: "#4a2a5a" }, { id: "fish", name: "鯉", bg: "#1d4a55" }, { id: "daruma", name: "達摩", bg: "#5a4a14" },
+  { id: "rabbit", name: "兔", bg: "#6a3550" }, { id: "panda", name: "熊貓", bg: "#3f6b4f" }, { id: "owl", name: "梟", bg: "#25304f" }, { id: "frog", name: "蛙", bg: "#1f4638" },
+  { id: "dango", name: "糰子", bg: "#7a3a46" }, { id: "maple", name: "楓", bg: "#3a2418" }, { id: "crane", name: "鶴", bg: "#8a2a24" }, { id: "onigiri", name: "飯糰", bg: "#2f5a6a" }
 ];
 const PROFILE_KEY = "uno_profile_v1";
 const avatarId = (id) => (AVATARS.some((a) => a.id === id) ? id : "");
@@ -2998,9 +3020,16 @@ const AVATAR_ART = {
   cat(c) { c.fillStyle = "#f3ead8"; poly(c, [-42, -4, -38, -50, -8, -28]); poly(c, [42, -4, 38, -50, 8, -28]); c.beginPath(); c.ellipse(0, 8, 44, 38, 0, 0, TAU); c.fill(); c.fillStyle = "#2a2a33"; for (const x of [-17, 17]) { c.beginPath(); c.arc(x, 0, 6, 0, TAU); c.fill(); } c.fillStyle = "#e58aa4"; poly(c, [-7, 14, 7, 14, 0, 22]); },
   fox(c) { c.fillStyle = "#f08a3c"; poly(c, [-48, -48, -12, -24, 12, -24, 48, -48, 44, 4, 0, 50, -44, 4]); c.fillStyle = "#fff3e0"; poly(c, [-40, 6, 0, 22, 40, 6, 0, 50]); c.fillStyle = "#2a1a10"; for (const x of [-17, 17]) { c.beginPath(); c.arc(x, -4, 5.5, 0, TAU); c.fill(); } c.beginPath(); c.arc(0, 40, 7, 0, TAU); c.fill(); },
   fish(c) { c.fillStyle = "#f4f1ea"; c.beginPath(); c.ellipse(-8, 0, 40, 25, 0, 0, TAU); c.fill(); poly(c, [24, 0, 56, -28, 50, 0, 56, 28]); c.fillStyle = "#e0523a"; c.beginPath(); c.ellipse(-4, -10, 20, 12, 0, 0, TAU); c.fill(); c.fillStyle = "#1a1a1a"; c.beginPath(); c.arc(-32, -4, 4.5, 0, TAU); c.fill(); },
-  daruma(c) { c.fillStyle = "#c8342c"; c.beginPath(); c.ellipse(0, 4, 46, 50, 0, 0, TAU); c.fill(); c.fillStyle = "#f7ecd8"; c.beginPath(); c.ellipse(0, -10, 32, 24, 0, 0, TAU); c.fill(); c.fillStyle = "#1a1410"; for (const x of [-13, 13]) { c.beginPath(); c.arc(x, -10, 7, 0, TAU); c.fill(); } c.strokeStyle = "#f4d35e"; c.lineWidth = 5; c.beginPath(); c.arc(0, 18, 20, 0.2, Math.PI - 0.2); c.stroke(); }
-};
-function poly(c, p) { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); }
+  daruma(c) { c.fillStyle = "#c8342c"; c.beginPath(); c.ellipse(0, 4, 46, 50, 0, 0, TAU); c.fill(); c.fillStyle = "#f7ecd8"; c.beginPath(); c.ellipse(0, -10, 32, 24, 0, 0, TAU); c.fill(); c.fillStyle = "#1a1410"; for (const x of [-13, 13]) { c.beginPath(); c.arc(x, -10, 7, 0, TAU); c.fill(); } c.strokeStyle = "#f4d35e"; c.lineWidth = 5; c.beginPath(); c.arc(0, 18, 20, 0.2, Math.PI - 0.2); c.stroke(); },
+  rabbit(c) { c.fillStyle = "#f6f1ea"; for (const x of [-18, 18]) { c.beginPath(); c.ellipse(x, -30, 11, 30, x / 120, 0, TAU); c.fill(); } c.beginPath(); c.ellipse(0, 16, 40, 34, 0, 0, TAU); c.fill(); c.fillStyle = "#e58aa4"; for (const x of [-18, 18]) { c.beginPath(); c.ellipse(x, -32, 4.5, 19, x / 120, 0, TAU); c.fill(); } poly(c, [-6, 20, 6, 20, 0, 28]); c.fillStyle = "#3a2430"; for (const x of [-16, 16]) { c.beginPath(); c.arc(x, 8, 5.5, 0, TAU); c.fill(); } },
+  panda(c) { const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }; dot(-32, -28, 17, "#17151a"); dot(32, -28, 17, "#17151a"); dot(0, 6, 44, "#f6f4ef"); for (const s of [-1, 1]) { c.fillStyle = "#17151a"; c.beginPath(); c.ellipse(s * 18, 0, 11, 14, s * 0.6, 0, TAU); c.fill(); dot(s * 16, -2, 4, "#ffffff"); } dot(0, 20, 6, "#17151a"); },
+  owl(c) { c.fillStyle = "#a9784a"; poly(c, [-44, -20, -36, -50, -12, -30]); poly(c, [44, -20, 36, -50, 12, -30]); c.beginPath(); c.ellipse(0, 6, 44, 46, 0, 0, TAU); c.fill(); for (const x of [-18, 18]) { c.fillStyle = "#f7ecd8"; c.beginPath(); c.arc(x, -6, 18, 0, TAU); c.fill(); c.fillStyle = "#1a1410"; c.beginPath(); c.arc(x, -6, 8, 0, TAU); c.fill(); } c.fillStyle = "#f4b63c"; poly(c, [-8, 8, 8, 8, 0, 24]); },
+  frog(c) { const dot = (x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }; dot(-23, -22, 18, "#8fcf5a"); dot(23, -22, 18, "#8fcf5a"); c.fillStyle = "#8fcf5a"; c.beginPath(); c.ellipse(0, 12, 48, 36, 0, 0, TAU); c.fill(); for (const x of [-23, 23]) { dot(x, -23, 10, "#ffffff"); dot(x, -23, 5, "#1a2a14"); } c.strokeStyle = "#1f4a20"; c.lineWidth = 5; c.beginPath(); c.arc(0, 4, 24, 0.35, Math.PI - 0.35); c.stroke(); },
+  dango(c) { c.strokeStyle = "#d9b77a"; c.lineWidth = 6; c.beginPath(); c.moveTo(-36, 40); c.lineTo(34, -38); c.stroke(); for (const [x, y, col] of [[18, -20, "#f4a6bd"], [-2, 2, "#f8f4ea"], [-22, 24, "#a9cf7e"]]) { c.fillStyle = col; c.beginPath(); c.arc(x, y, 18, 0, TAU); c.fill(); } },
+  maple(c) { c.fillStyle = "#f0703a"; poly(c, [0, -52, 10, -24, 28, -34, 22, -8, 50, -10, 32, 10, 40, 24, 10, 20, 0, 34, -10, 20, -40, 24, -32, 10, -50, -10, -22, -8, -28, -34, -10, -24]); c.strokeStyle = "#f0703a"; c.lineWidth = 5; c.beginPath(); c.moveTo(0, 28); c.lineTo(0, 52); c.stroke(); },
+  crane(c) { c.fillStyle = "#f6f4ef"; poly(c, [-56, -30, -6, -2, -16, 20]); poly(c, [56, -30, 6, -2, 16, 20]); c.beginPath(); c.ellipse(0, 14, 15, 26, 0, 0, TAU); c.fill(); c.strokeStyle = "#f6f4ef"; c.lineWidth = 7; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -34); c.stroke(); c.beginPath(); c.arc(0, -36, 10, 0, TAU); c.fill(); c.fillStyle = "#d8342c"; c.beginPath(); c.arc(0, -42, 5, 0, TAU); c.fill(); c.fillStyle = "#1a1a1a"; poly(c, [-8, 36, 8, 36, 0, 54]); },
+  onigiri(c) { c.fillStyle = "#f8f5ec"; c.strokeStyle = "#f8f5ec"; c.lineWidth = 16; c.lineJoin = "round"; c.beginPath(); c.moveTo(0, -38); c.lineTo(40, 30); c.lineTo(-40, 30); c.closePath(); c.stroke(); c.fill(); c.fillStyle = "#1d2b22"; c.fillRect(-18, 10, 36, 30); c.fillStyle = "#3a2a20"; for (const x of [-13, 13]) { c.beginPath(); c.arc(x, -6, 4.5, 0, TAU); c.fill(); } }
+};function poly(c, p) { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); c.fill(); }
 
 // 在 (x, y) 畫半徑 r 的頭像；沒有選頭像就什麼都不畫，回傳 false
 function drawFace(ctx, x, y, r, id, ring = "#d4a82c") {
@@ -3507,7 +3536,7 @@ class RenderMixin {
     drawTable(ctx);
     ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
     ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
-    text2(ctx, 26, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
+    text2(ctx, 26 + EDGE, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
     text2(ctx, W / 2, 142, "選擇遊戲模式", 44, T.PAPER, T.INK);
     text2(ctx, W / 2, 192, "單機模式點擊後可選擇三檔難度", 18, T.MUTED, null, "center", UI_FONT, "normal");
     this.btns.forEach(b => this.drawButton(b));
@@ -3519,15 +3548,15 @@ class RenderMixin {
     this.drawDirectionFlow(now);
     ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
     ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
-    text2(ctx, 24, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
+    text2(ctx, 24 + EDGE, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
     const color = this.ovColor || g.currentColor;
     const hexColor = COLOR_HEX[color] || "#ffffff";
-    text2(ctx, 130, 31, "目前顏色", 16, T.MUTED, null, "left", UI_FONT, "normal");
+    text2(ctx, 130 + EDGE, 31, "目前顏色", 16, T.MUTED, null, "left", UI_FONT, "normal");
     ctx.fillStyle = hexColor; ctx.strokeStyle = T.GOLD; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(236, 31, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    if (A.colorblind) drawColorMark(ctx, color, 236, 31, 7);
+    ctx.beginPath(); ctx.arc(236 + EDGE, 31, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (A.colorblind) drawColorMark(ctx, color, 236 + EDGE, 31, 7);
     const dtxt = g.direction === 1 ? "順時針 →" : "逆時針 ←";
-    text2(ctx, 266, 31, dtxt, 16, T.MUTED, null, "left", UI_FONT, "normal");
+    text2(ctx, 266 + EDGE, 31, dtxt, 16, T.MUTED, null, "left", UI_FONT, "normal");
 
     const diffLabel = DIFF_LABEL[g.difficulty] || "普通";
     let tt = "", tc = T.PAPER;
@@ -3551,13 +3580,13 @@ class RenderMixin {
     if (this.online && g.series && g.series.total > 1) {    // 多人連續對戰：右上角顯示場次與各家勝場
       const sr = g.series, cur = Math.min(sr.total, g.gameOver ? sr.played : sr.played + 1);
       const wins = [0, 1, 2, 3].filter((l) => !(g.absent && g.absent[l])).map((l) => `${l === 0 ? "你" : Array.from(g.nameOf(l)).slice(0, 2).join("")} ${sr.wins[l]}`).join("　");
-      text2(ctx, W - 24, 19, `連續對戰 第 ${cur} / ${sr.total} 場（勝場）`, 15, T.MUTED, null, "right", UI_FONT, "normal");
-      text2(ctx, W - 24, 43, wins, 17, T.PAPER, null, "right", UI_FONT, "normal");
+      text2(ctx, W - 24 - EDGE, 19, `連續對戰 第 ${cur} / ${sr.total} 場（勝場）`, 15, T.MUTED, null, "right", UI_FONT, "normal");
+      text2(ctx, W - 24 - EDGE, 43, wins, 17, T.PAPER, null, "right", UI_FONT, "normal");
     }
     if (this.match && !this.online) {                       // 累計賽：右上角顯示目前分數
       const m = this.match, sc = m.scores;
-      text2(ctx, W - 24, 19, `累計賽 第 ${m.round} 局・目標 ${m.target} 分`, 15, T.MUTED, null, "right", UI_FONT, "normal");
-      text2(ctx, W - 24, 43, `你 ${sc[0]}　① ${sc[1]}　② ${sc[2]}　③ ${sc[3]}`, 17, T.PAPER, null, "right", UI_FONT, "normal");
+      text2(ctx, W - 24 - EDGE, 19, `累計賽 第 ${m.round} 局・目標 ${m.target} 分`, 15, T.MUTED, null, "right", UI_FONT, "normal");
+      text2(ctx, W - 24 - EDGE, 43, `你 ${sc[0]}　① ${sc[1]}　② ${sc[2]}　③ ${sc[3]}`, 17, T.PAPER, null, "right", UI_FONT, "normal");
     }
 
     for (const p of [1, 2, 3]) {
@@ -3616,9 +3645,9 @@ class RenderMixin {
 
     const hideN = (this.ovHide && this.ovHide[0] === 0) ? this.ovHide[1] : 0;
     const cnt = Math.max(g.hands[0].length - hideN, 0);
-    drawFace(ctx, 44, 470, 21, this.faceOf(0), g.currentPlayer === 0 && !g.gameOver ? "#f4d35e" : T.GOLD_DARK);
-    text2(ctx, 122, 462, "你的手牌", 22, T.PAPER, null);
-    text2(ctx, 122, 490, `${cnt} 張`, 19, T.MUTED, null, "center", UI_FONT, "normal");
+    drawFace(ctx, 44 + EDGE, 470, 21, this.faceOf(0), g.currentPlayer === 0 && !g.gameOver ? "#f4d35e" : T.GOLD_DARK);
+    text2(ctx, 122 + EDGE, 462, "你的手牌", 22, T.PAPER, null);
+    text2(ctx, 122 + EDGE, 490, `${cnt} 張`, 19, T.MUTED, null, "center", UI_FONT, "normal");
 
     const myTurn = g.currentPlayer === 0 && !g.gameOver && !this.busy;
     if (myTurn) rrect(ctx, 220, 706, W - 220, 713, 3, T.GOLD, null);
@@ -3686,7 +3715,7 @@ class RenderMixin {
     if (n === 0) { this.handLayout = null; return; }
 
     const k = A.bigHand ? HAND_SCALE : 1, cw = Math.round(CW * k), ch = Math.round(CH * k);
-    const ax0 = 232, ax1 = W - 244;
+    const ax0 = 232 + EDGE, ax1 = W - 244 - EDGE;
     const step = n === 1 ? 0 : Math.min(cw + 16, (ax1 - ax0 - cw) / (n - 1));
     const x0 = (ax0 + ax1) / 2 - (cw + step * (n - 1)) / 2;
     const base = A.bigHand ? H - ch - 14 : 550;
@@ -4708,12 +4737,13 @@ class OnlineMixin {
     if (net) { net.send({ t: 'leave' }); net.close(); }
   }
 
-  // 有在個人檔案取過名字就直接用；沒有才問一次，並存進個人檔案
+  // 取過名字就直接用；還沒取過（或還是預設的「玩家」）每次建立 / 加入前都提示一次，可以留空跳過
   async getPlayerName() {
-    if (PROFILE.name) return PROFILE.name;
-    const v = await askText({ title: '請輸入你的暱稱', placeholder: '最多 12 字', initial: '', maxLength: 12 });
+    if (PROFILE.name && PROFILE.name !== '玩家') return PROFILE.name;
+    const v = await askText({ title: '可以先取個名字喔', placeholder: '最多 12 字，留空就用「玩家」', initial: '', maxLength: 12, okText: '繼續' });
     if (v === null) return null;
-    setProfileName(v.trim() || '玩家');
+    if (!v.trim()) return '玩家';                   // 跳過：不存檔，下次仍會提示
+    setProfileName(v);
     return PROFILE.name;
   }
 
@@ -4827,7 +4857,7 @@ class OnlineMixin {
       this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, hint: '至少需要 2 位玩家，或開啟「電腦補位」', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
     }
     this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
-    this.ovBtns.push({ cx: W - 130, cy: 62, w: 196, h: 54, text: '進階選項', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.rulesOpen = true; this.showLobby(); } });
+    this.ovBtns.push({ cx: W - 130 - EDGE, cy: 62, w: 196, h: 54, text: '進階選項', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.rulesOpen = true; this.showLobby(); } });
     if (this.rulesOpen) this.buildRuleBtns(host, st.rules || {});
   }
 
@@ -4991,7 +5021,7 @@ class TutorialMixin {
   buildTutorialButtons() {
     const p = this.tutPage || 0;
     this.btns = [
-      { cx: W - 120, cy: 32, w: 190, h: 54, compact: true, text: '離開教學', icon: 'back', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.showModeSelect(); } },
+      { cx: W - 120 - EDGE, cy: 36, w: 190, h: 54, compact: true, text: '離開教學', icon: 'back', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.showModeSelect(); } },
       { cx: W / 2 - 270, cy: 650, w: 190, h: 54, text: '上一頁', style: 'ghost', px: 20, disabled: p === 0, cmd: () => { sfx.play('click'); this.tutPage = p - 1; this.buildTutorialButtons(); } },
       { cx: W / 2 + 270, cy: 650, w: 230, h: 58, text: p === PAGES - 1 ? '進入教學局' : '下一頁', style: 'solid', color: T.SHU, px: 22,
         cmd: () => { sfx.play('click'); if (p === PAGES - 1) this.startNewGame('tutorial'); else { this.tutPage = p + 1; this.buildTutorialButtons(); } } },
@@ -5336,7 +5366,8 @@ class CollectionMixin {
   applyEquipped() {
     const e = equipped();
     BACK_STYLE.id = e.back;
-    if (e.theme) { setTheme(e.theme); this.themeName = e.theme; }
+    this.themeName = e.theme || savedBaseTheme();
+    setTheme(this.themeName);
   }
 
   myEmotes() { return [...EMOTES, ...BONUS_EMOTES.filter(rewardOpen)]; }
@@ -5433,7 +5464,7 @@ class CollectionMixin {
     const themes = BONUS_THEMES.map((th, i) => {
       const open = rewardOpen(th), on = equipped().theme === th.id;
       return { cx: W / 2 + (i ? 150 : -150), cy: y1 + 314, w: 270, h: 50, text: open ? `${th.id}${on ? "（使用中）" : ""}` : `${th.id}（${needText(th)}）`, style: on ? "solid" : "ghost", color: "#2b6e58", disabled: !open, px: 18,
-        cmd: () => { sfx.play("click"); if (on) { PROGRESS.equip.theme = ""; saveProgress(); this.themeName = "朱漆茶室"; setTheme("朱漆茶室"); } else equip("theme", th.id); this.openStats(); } };
+        cmd: () => { sfx.play("click"); if (on) { PROGRESS.equip.theme = ""; saveProgress(); this.applyEquipped(); } else equip("theme", th.id); this.openStats(); } };
     });
     const titles = ["", ...TITLES.filter(rewardOpen).map((x) => x.id)], cur = equipped().title;
     const titleBtn = { cx: W / 2, cy: y1 + 402, w: 380, h: 50, text: `稱號：${cur || "無"}（已解鎖 ${titles.length - 1} / ${TITLES.length}）`, style: cur ? "solid" : "ghost", color: "#2b5b7e", px: 18,
@@ -5489,7 +5520,8 @@ class CollectionMixin {
 // ===== js/app/profile.js =====
 // 個人檔案頁：改名字、選內建頭像、看戰績與成就
 
-const faceSlot = (i) => [W / 2 - 40 + (i % 4) * 124, 190 + Math.floor(i / 4) * 106];
+// 左欄個人資料、右欄 5×4 頭像
+const faceSlot = (i) => [W / 2 + 165 + ((i % 5) - 2) * 118, 206 + Math.floor(i / 5) * 100];
 
 class ProfileMixin {
   // 某個座位要畫的頭像：多人看各自選的；單機只有你，電腦沒有頭像
@@ -5505,10 +5537,10 @@ class ProfileMixin {
     const openTab = (tab) => () => { sfx.play("click"); this.statsFrom = "profile"; this.statsTab = tab; this.statsArm = false; this.backupNote = ""; this.openStats(); };
     this.ovBtns = [
       ...AVATARS.map((a, i) => ({ cx: faceSlot(i)[0], cy: faceSlot(i)[1], w: 96, h: 96, style: "invisible", id: `face-${a.id}`, cmd: () => { sfx.play("click"); setProfileAvatar(a.id); again(); } })),
-      { cx: W / 2 + 146, cy: 514, w: 240, h: 44, text: "不使用頭像", style: PROFILE.avatar ? "ghost" : "solid", color: "#2b6e58", px: 19, cmd: () => { sfx.play("click"); setProfileAvatar(""); again(); } },
-      { cx: W / 2 - 310, cy: 404, w: 190, h: 52, text: "改名字", style: "ghost", px: 21, cmd: () => { sfx.play("click"); this.renameProfile(); } },
-      ...[["stats", "戰績"], ["ach", "成就"], ["col", "收藏"]].map(([tab, label], i) => ({ cx: W / 2 + (i - 1) * 220, cy: 580, w: 200, h: 56, text: label, style: "solid", color: "#2b5b7e", px: 23, cmd: openTab(tab) })),
-      { cx: W / 2, cy: 658, w: 200, h: 50, text: "返回", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); if (this.screen === "menu") this.buildMenuButtons(); } }
+      { cx: W / 2 + 385, cy: 132, w: 170, h: 44, text: "不使用頭像", style: PROFILE.avatar ? "ghost" : "solid", color: "#2b6e58", px: 19, cmd: () => { sfx.play("click"); setProfileAvatar(""); again(); } },
+      { cx: W / 2 - 335, cy: 368, w: 190, h: 52, text: "改名字", style: "ghost", px: 21, cmd: () => { sfx.play("click"); this.renameProfile(); } },
+      ...[["stats", "戰績"], ["ach", "成就"], ["col", "收藏"]].map(([tab, label], i) => ({ cx: W / 2 + (i - 1) * 230, cy: 646, w: 200, h: 56, text: label, style: "solid", color: "#2b5b7e", px: 23, cmd: openTab(tab) })),
+      { cx: W / 2 - 415, cy: 50, w: 140, h: 50, text: "返回", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); if (this.screen === "menu") this.buildMenuButtons(); } }
     ];
   }
 
@@ -5527,26 +5559,27 @@ class ProfileMixin {
   }
 
   drawProfile() {
-    text2(ctx, W / 2, 58, "個人檔案", 34, T.GOLD, null, "center", TITLE_FONT);
-    const lx = W / 2 - 310;
-    rrect(ctx, lx - 160, 100, lx + 160, 540, 18, T.WOOD, T.GOLD_DARK, 1.5);
-    if (!drawFace(ctx, lx, 196, 72, PROFILE.avatar)) {
-      ctx.save(); ctx.setLineDash([8, 8]); ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, 196, 72, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-      text2(ctx, lx, 196, "沒有頭像", 17, T.MUTED, null, "center", UI_FONT, "normal");
+    text2(ctx, W / 2, 52, "個人檔案", 34, T.GOLD, null, "center", TITLE_FONT);
+    const lx = W / 2 - 335;
+    rrect(ctx, lx - 150, 94, lx + 150, 590, 18, T.WOOD, T.GOLD_DARK, 1.5);
+    rrect(ctx, W / 2 - 155, 94, W / 2 + 485, 590, 18, T.WOOD, T.GOLD_DARK, 1.5);
+    if (!drawFace(ctx, lx, 182, 66, PROFILE.avatar)) {
+      ctx.save(); ctx.setLineDash([8, 8]); ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, 182, 66, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      text2(ctx, lx, 182, "沒有頭像", 17, T.MUTED, null, "center", UI_FONT, "normal");
     }
-    text2(ctx, lx, 304, PROFILE.name || "尚未取名", 30, PROFILE.name ? T.PAPER : T.MUTED, null);
+    text2(ctx, lx, 280, PROFILE.name || "尚未取名", 30, PROFILE.name ? T.PAPER : T.MUTED, null);
     const title = this.myTitle();
-    if (title) text2(ctx, lx, 344, title, 17, T.GOLD, null, "center", UI_FONT, "normal");
+    if (title) text2(ctx, lx, 314, title, 17, T.GOLD, null, "center", UI_FONT, "normal");
     const t = statsTotal("rounds");
     [`局數 ${t.g}　勝率 ${t.g ? statsRate(t) + "%" : "—"}`, `最高連勝 ${STATS.best}`, `成就 ${doneCount()} / ${ACHIEVEMENTS.length}`]
-      .forEach((line, i) => text2(ctx, lx, 460 + i * 28, line, 18, T.PAPER, null, "center", UI_FONT, "normal"));
+      .forEach((line, i) => text2(ctx, lx, 454 + i * 40, line, 18, T.PAPER, null, "center", UI_FONT, "normal"));
 
-    text2(ctx, W / 2 + 146, 118, "選擇頭像", 21, T.PAPER, null);
+    text2(ctx, W / 2 - 125, 132, "選擇頭像", 22, T.PAPER, null, "left");
     AVATARS.forEach((a, i) => {
       const [x, y] = faceSlot(i), on = PROFILE.avatar === a.id;
-      drawFace(ctx, x, y, 42, a.id, on ? "#ffffff" : T.GOLD_DARK);
-      if (on) { ctx.strokeStyle = T.GOLD; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 49, 0, Math.PI * 2); ctx.stroke(); }
-      text2(ctx, x, y + 58, a.name, 14, on ? T.GOLD : T.MUTED, null, "center", UI_FONT, "normal");
+      drawFace(ctx, x, y, 34, a.id, on ? "#ffffff" : T.GOLD_DARK);
+      if (on) { ctx.strokeStyle = T.GOLD; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 40, 0, Math.PI * 2); ctx.stroke(); }
+      text2(ctx, x, y + 50, a.name, 15, on ? T.GOLD : T.MUTED, null, "center", UI_FONT, "normal");
     });
   }
 }

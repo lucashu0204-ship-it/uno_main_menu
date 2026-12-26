@@ -8,7 +8,7 @@ import { drawLobby, drawNetInfo, drawOnlineMenu, drawRanking } from '../render/l
 import { drawAmbient } from '../render/ambient.js';
 import { sfx } from '../audio/sfx.js';
 import { CH, COLOR_HEX, CW, DIFF_FULL, DIFF_LABEL, DRAGON_GOLD, FH, FW, H, PANEL_H, PANEL_W, TABLE_CH, TABLE_CW, TITLE_FONT, UI_FONT, ZH_COLOR } from '../config/constants.js';
-import { W, getDiscC, getDrawC, getOppPos } from '../config/layout.js';
+import { EDGE, W, getDiscC, getDrawC, getOppPos } from '../config/layout.js';
 import { T } from '../config/theme.js';
 import { ctx } from '../core/canvas.js';
 import { Card } from '../game/Card.js';
@@ -162,7 +162,7 @@ export class RenderMixin {
     drawTable(ctx);
     ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
     ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
-    text2(ctx, 26, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
+    text2(ctx, 26 + EDGE, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
     text2(ctx, W / 2, 142, "選擇遊戲模式", 44, T.PAPER, T.INK);
     text2(ctx, W / 2, 192, "單機模式點擊後可選擇三檔難度", 18, T.MUTED, null, "center", UI_FONT, "normal");
     this.btns.forEach(b => this.drawButton(b));
@@ -174,15 +174,15 @@ export class RenderMixin {
     this.drawDirectionFlow(now);
     ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
     ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
-    text2(ctx, 24, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
+    text2(ctx, 24 + EDGE, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
     const color = this.ovColor || g.currentColor;
     const hexColor = COLOR_HEX[color] || "#ffffff";
-    text2(ctx, 130, 31, "目前顏色", 16, T.MUTED, null, "left", UI_FONT, "normal");
+    text2(ctx, 130 + EDGE, 31, "目前顏色", 16, T.MUTED, null, "left", UI_FONT, "normal");
     ctx.fillStyle = hexColor; ctx.strokeStyle = T.GOLD; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(236, 31, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    if (A.colorblind) drawColorMark(ctx, color, 236, 31, 7);
+    ctx.beginPath(); ctx.arc(236 + EDGE, 31, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (A.colorblind) drawColorMark(ctx, color, 236 + EDGE, 31, 7);
     const dtxt = g.direction === 1 ? "順時針 →" : "逆時針 ←";
-    text2(ctx, 266, 31, dtxt, 16, T.MUTED, null, "left", UI_FONT, "normal");
+    text2(ctx, 266 + EDGE, 31, dtxt, 16, T.MUTED, null, "left", UI_FONT, "normal");
 
     const diffLabel = DIFF_LABEL[g.difficulty] || "普通";
     let tt = "", tc = T.PAPER;
@@ -206,13 +206,13 @@ export class RenderMixin {
     if (this.online && g.series && g.series.total > 1) {    // 多人連續對戰：右上角顯示場次與各家勝場
       const sr = g.series, cur = Math.min(sr.total, g.gameOver ? sr.played : sr.played + 1);
       const wins = [0, 1, 2, 3].filter((l) => !(g.absent && g.absent[l])).map((l) => `${l === 0 ? "你" : Array.from(g.nameOf(l)).slice(0, 2).join("")} ${sr.wins[l]}`).join("　");
-      text2(ctx, W - 24, 19, `連續對戰 第 ${cur} / ${sr.total} 場（勝場）`, 15, T.MUTED, null, "right", UI_FONT, "normal");
-      text2(ctx, W - 24, 43, wins, 17, T.PAPER, null, "right", UI_FONT, "normal");
+      text2(ctx, W - 24 - EDGE, 19, `連續對戰 第 ${cur} / ${sr.total} 場（勝場）`, 15, T.MUTED, null, "right", UI_FONT, "normal");
+      text2(ctx, W - 24 - EDGE, 43, wins, 17, T.PAPER, null, "right", UI_FONT, "normal");
     }
     if (this.match && !this.online) {                       // 累計賽：右上角顯示目前分數
       const m = this.match, sc = m.scores;
-      text2(ctx, W - 24, 19, `累計賽 第 ${m.round} 局・目標 ${m.target} 分`, 15, T.MUTED, null, "right", UI_FONT, "normal");
-      text2(ctx, W - 24, 43, `你 ${sc[0]}　① ${sc[1]}　② ${sc[2]}　③ ${sc[3]}`, 17, T.PAPER, null, "right", UI_FONT, "normal");
+      text2(ctx, W - 24 - EDGE, 19, `累計賽 第 ${m.round} 局・目標 ${m.target} 分`, 15, T.MUTED, null, "right", UI_FONT, "normal");
+      text2(ctx, W - 24 - EDGE, 43, `你 ${sc[0]}　① ${sc[1]}　② ${sc[2]}　③ ${sc[3]}`, 17, T.PAPER, null, "right", UI_FONT, "normal");
     }
 
     for (const p of [1, 2, 3]) {
@@ -271,9 +271,9 @@ export class RenderMixin {
 
     const hideN = (this.ovHide && this.ovHide[0] === 0) ? this.ovHide[1] : 0;
     const cnt = Math.max(g.hands[0].length - hideN, 0);
-    drawFace(ctx, 44, 470, 21, this.faceOf(0), g.currentPlayer === 0 && !g.gameOver ? "#f4d35e" : T.GOLD_DARK);
-    text2(ctx, 122, 462, "你的手牌", 22, T.PAPER, null);
-    text2(ctx, 122, 490, `${cnt} 張`, 19, T.MUTED, null, "center", UI_FONT, "normal");
+    drawFace(ctx, 44 + EDGE, 470, 21, this.faceOf(0), g.currentPlayer === 0 && !g.gameOver ? "#f4d35e" : T.GOLD_DARK);
+    text2(ctx, 122 + EDGE, 462, "你的手牌", 22, T.PAPER, null);
+    text2(ctx, 122 + EDGE, 490, `${cnt} 張`, 19, T.MUTED, null, "center", UI_FONT, "normal");
 
     const myTurn = g.currentPlayer === 0 && !g.gameOver && !this.busy;
     if (myTurn) rrect(ctx, 220, 706, W - 220, 713, 3, T.GOLD, null);
@@ -341,7 +341,7 @@ export class RenderMixin {
     if (n === 0) { this.handLayout = null; return; }
 
     const k = A.bigHand ? HAND_SCALE : 1, cw = Math.round(CW * k), ch = Math.round(CH * k);
-    const ax0 = 232, ax1 = W - 244;
+    const ax0 = 232 + EDGE, ax1 = W - 244 - EDGE;
     const step = n === 1 ? 0 : Math.min(cw + 16, (ax1 - ax0 - cw) / (n - 1));
     const x0 = (ax0 + ax1) / 2 - (cw + step * (n - 1)) / 2;
     const base = A.bigHand ? H - ch - 14 : 550;

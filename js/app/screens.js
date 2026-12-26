@@ -4,8 +4,8 @@ import { TutorialGame } from '../game/TutorialGame.js';
 import { A, setBigHand, setColorblind } from '../config/access.js';
 import { sfx } from '../audio/sfx.js';
 import { COLOR_HEX, DRAGON_GOLD, H } from '../config/constants.js';
-import { W } from '../config/layout.js';
-import { BASE_THEMES, T, setTheme } from '../config/theme.js';
+import { EDGE, W } from '../config/layout.js';
+import { BASE_THEMES, T, saveBaseTheme, setTheme } from '../config/theme.js';
 import { PROGRESS, saveProgress } from '../config/progress.js';
 import { UNOGame } from '../game/UNOGame.js';
 import { MATCH_TARGETS } from '../game/scoring.js';
@@ -18,8 +18,8 @@ export class ScreensMixin {
     this.btns = [
       { cx: lx, cy: 452, w: 340, h: 66, text: "開始遊戲", style: "solid", color: T.SHU, px: 26, disabled: false, cmd: () => { sfx.play("click"); this.showModeSelect(); } },
       { cx: lx, cy: 534, w: 340, h: 56, text: "設定與主題", style: "ghost", px: 21, disabled: false, cmd: () => { sfx.play("click"); this.openSettings(); } },
-      { cx: 174, cy: 44, w: 300, h: 60, text: "", id: "profile", style: "ghost", px: 21, disabled: false, cmd: () => { sfx.play("click"); this.openProfile(); } },
-      { cx: W - 100, cy: 42, w: 150, h: 54, compact: true, text: "全螢幕", icon: "full", style: "ghost", px: 20, disabled: !canFullscreen(), cmd: () => { sfx.play("click"); toggleFullscreen(); } }
+      { cx: 174 + EDGE, cy: 50, w: 300, h: 60, text: "", id: "profile", style: "ghost", px: 21, disabled: false, cmd: () => { sfx.play("click"); this.openProfile(); } },
+      { cx: W - 100 - EDGE, cy: 48, w: 150, h: 54, compact: true, text: "全螢幕", icon: "full", style: "ghost", px: 20, disabled: !canFullscreen(), cmd: () => { sfx.play("click"); toggleFullscreen(); } }
     ];
   }
 
@@ -105,16 +105,16 @@ export class ScreensMixin {
       { id: "settings", text: "設定",   icon: "gear", cmd: () => { sfx.play("click"); this.openSettings(); } },
       { id: "full",     text: "全螢幕", icon: "full", disabled: !canFullscreen(), cmd: () => { sfx.play("click"); toggleFullscreen(); } },
     ].map((b) => ({ ...b, cy: 92, w: 120, h: 54, compact: true, style: "ghost", px: 20, disabled: !!b.disabled }));
-    let right = W - 14;
+    let right = W - 14 - EDGE;
     for (const b of top) { const w = btnGeom(b).w; b.cx = right - w / 2; right -= w + 10; }
     this.btns = [
       ...top,
       // 左下：整理 / 抽牌（左手拇指）
-      { id: "sort",  cx: 109, cy: 554, w: 190, h: 64, text: "理牌", icon: "sort", style: "ghost", px: 24, disabled: false, cmd: () => this.onSortHand() },
-      { id: "draw",  cx: 109, cy: 638, w: 190, h: 84, text: "抽牌", icon: "draw", style: "solid", color: "#2b5b7e", px: 30, disabled: false, cmd: () => this.onPlayerDraw() },
+      { id: "sort",  cx: 109 + EDGE, cy: 546, w: 190, h: 64, text: "理牌", icon: "sort", style: "ghost", px: 24, disabled: false, cmd: () => this.onSortHand() },
+      { id: "draw",  cx: 109 + EDGE, cy: 630, w: 190, h: 84, text: "抽牌", icon: "draw", style: "solid", color: "#2b5b7e", px: 30, disabled: false, cmd: () => this.onPlayerDraw() },
       // 右下：UNO!（右手拇指）與語錄
-      { id: "uno",   cx: W - 120, cy: 630, w: 210, h: 90, text: "UNO!", style: "solid", color: T.SHU, px: 40, disabled: false, cmd: () => this.onCallUno() },
-      { id: "emote", cx: W - 120, cy: 528, w: 190, h: 64, text: "語錄", icon: "chat", style: "ghost", px: 22, disabled: false, cmd: () => this.toggleEmoteMenu() },
+      { id: "uno",   cx: W - 120 - EDGE, cy: 622, w: 210, h: 90, text: "UNO!", style: "solid", color: T.SHU, px: 40, disabled: false, cmd: () => this.onCallUno() },
+      { id: "emote", cx: W - 120 - EDGE, cy: 520, w: 190, h: 64, text: "語錄", icon: "chat", style: "ghost", px: 22, disabled: false, cmd: () => this.toggleEmoteMenu() },
     ];
   }
 
@@ -175,7 +175,7 @@ export class ScreensMixin {
       ...BASE_THEMES.map((tname, i) => ({
         cx: cx - 102 + i * 160, cy: y1 + 204, w: 150, h: 56, text: tname, style: tname === this.themeName ? "solid" : "ghost", color: tname === this.themeName ? T.SHU : T.WOOD, px: 20,
         cmd: () => {
-          sfx.play("click"); this.themeName = tname; setTheme(tname); PROGRESS.equip.theme = ""; saveProgress();
+          sfx.play("click"); this.themeName = tname; setTheme(tname); saveBaseTheme(tname); PROGRESS.equip.theme = ""; saveProgress();
           if (this.screen === "menu") this.buildMenuButtons();
           else if (this.screen === "mode") this.buildModeButtons();
           else if (this.screen === "game") this.setupGameButtons();

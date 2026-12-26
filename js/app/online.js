@@ -1,7 +1,7 @@
 // 多人連線：連線流程、大廳，以及把伺服器狀態接到既有的牌桌畫面
 import { sfx } from '../audio/sfx.js';
 import { CH, CW, EMOTES, H } from '../config/constants.js';
-import { W } from '../config/layout.js';
+import { EDGE, W } from '../config/layout.js';
 import { T } from '../config/theme.js';
 import { NetClient } from '../net/client.js';
 import { NetGame } from '../net/NetGame.js';
@@ -128,12 +128,13 @@ export class OnlineMixin {
     if (net) { net.send({ t: 'leave' }); net.close(); }
   }
 
-  // 有在個人檔案取過名字就直接用；沒有才問一次，並存進個人檔案
+  // 取過名字就直接用；還沒取過（或還是預設的「玩家」）每次建立 / 加入前都提示一次，可以留空跳過
   async getPlayerName() {
-    if (PROFILE.name) return PROFILE.name;
-    const v = await askText({ title: '請輸入你的暱稱', placeholder: '最多 12 字', initial: '', maxLength: 12 });
+    if (PROFILE.name && PROFILE.name !== '玩家') return PROFILE.name;
+    const v = await askText({ title: '可以先取個名字喔', placeholder: '最多 12 字，留空就用「玩家」', initial: '', maxLength: 12, okText: '繼續' });
     if (v === null) return null;
-    setProfileName(v.trim() || '玩家');
+    if (!v.trim()) return '玩家';                   // 跳過：不存檔，下次仍會提示
+    setProfileName(v);
     return PROFILE.name;
   }
 
@@ -247,7 +248,7 @@ export class OnlineMixin {
       this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, hint: '至少需要 2 位玩家，或開啟「電腦補位」', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
     }
     this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
-    this.ovBtns.push({ cx: W - 130, cy: 62, w: 196, h: 54, text: '進階選項', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.rulesOpen = true; this.showLobby(); } });
+    this.ovBtns.push({ cx: W - 130 - EDGE, cy: 62, w: 196, h: 54, text: '進階選項', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.rulesOpen = true; this.showLobby(); } });
     if (this.rulesOpen) this.buildRuleBtns(host, st.rules || {});
   }
 

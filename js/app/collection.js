@@ -5,7 +5,7 @@ import { EMOTES, H, TITLE_FONT, UI_FONT } from '../config/constants.js';
 import { W } from '../config/layout.js';
 import { PROGRESS, checkStats, doneCount, equipped, exportCode, importCode, noteJump, noteMatch, noteRound, noteStack, rewardOpen, saveProgress, takeFresh } from '../config/progress.js';
 import { RULE_LIST, ruleOn } from '../config/rules.js';
-import { T, setTheme } from '../config/theme.js';
+import { T, savedBaseTheme, setTheme } from '../config/theme.js';
 import { ctx } from '../core/canvas.js';
 import { scoreRound } from '../game/scoring.js';
 import { BACK_STYLE, drawBack } from '../render/cards.js';
@@ -27,7 +27,8 @@ export class CollectionMixin {
   applyEquipped() {
     const e = equipped();
     BACK_STYLE.id = e.back;
-    if (e.theme) { setTheme(e.theme); this.themeName = e.theme; }
+    this.themeName = e.theme || savedBaseTheme();
+    setTheme(this.themeName);
   }
 
   myEmotes() { return [...EMOTES, ...BONUS_EMOTES.filter(rewardOpen)]; }
@@ -124,7 +125,7 @@ export class CollectionMixin {
     const themes = BONUS_THEMES.map((th, i) => {
       const open = rewardOpen(th), on = equipped().theme === th.id;
       return { cx: W / 2 + (i ? 150 : -150), cy: y1 + 314, w: 270, h: 50, text: open ? `${th.id}${on ? "（使用中）" : ""}` : `${th.id}（${needText(th)}）`, style: on ? "solid" : "ghost", color: "#2b6e58", disabled: !open, px: 18,
-        cmd: () => { sfx.play("click"); if (on) { PROGRESS.equip.theme = ""; saveProgress(); this.themeName = "朱漆茶室"; setTheme("朱漆茶室"); } else equip("theme", th.id); this.openStats(); } };
+        cmd: () => { sfx.play("click"); if (on) { PROGRESS.equip.theme = ""; saveProgress(); this.applyEquipped(); } else equip("theme", th.id); this.openStats(); } };
     });
     const titles = ["", ...TITLES.filter(rewardOpen).map((x) => x.id)], cur = equipped().title;
     const titleBtn = { cx: W / 2, cy: y1 + 402, w: 380, h: 50, text: `稱號：${cur || "無"}（已解鎖 ${titles.length - 1} / ${TITLES.length}）`, style: cur ? "solid" : "ghost", color: "#2b5b7e", px: 18,

@@ -1,7 +1,7 @@
 // 新手教學：4 頁規則說明 + 教學局中的教練提示
 import { sfx } from '../audio/sfx.js';
 import { H, TITLE_FONT, UI_FONT, ZH_COLOR } from '../config/constants.js';
-import { W } from '../config/layout.js';
+import { EDGE, W } from '../config/layout.js';
 import { T } from '../config/theme.js';
 import { ctx } from '../core/canvas.js';
 import { Card } from '../game/Card.js';
@@ -32,7 +32,7 @@ export class TutorialMixin {
   buildTutorialButtons() {
     const p = this.tutPage || 0;
     this.btns = [
-      { cx: W - 120, cy: 32, w: 190, h: 54, compact: true, text: '離開教學', icon: 'back', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.showModeSelect(); } },
+      { cx: W - 120 - EDGE, cy: 36, w: 190, h: 54, compact: true, text: '離開教學', icon: 'back', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.showModeSelect(); } },
       { cx: W / 2 - 270, cy: 650, w: 190, h: 54, text: '上一頁', style: 'ghost', px: 20, disabled: p === 0, cmd: () => { sfx.play('click'); this.tutPage = p - 1; this.buildTutorialButtons(); } },
       { cx: W / 2 + 270, cy: 650, w: 230, h: 58, text: p === PAGES - 1 ? '進入教學局' : '下一頁', style: 'solid', color: T.SHU, px: 22,
         cmd: () => { sfx.play('click'); if (p === PAGES - 1) this.startNewGame('tutorial'); else { this.tutPage = p + 1; this.buildTutorialButtons(); } } },

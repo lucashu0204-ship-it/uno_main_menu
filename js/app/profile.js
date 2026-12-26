@@ -12,7 +12,8 @@ import { drawFace } from '../render/avatar.js';
 import { rrect, text2 } from '../render/primitives.js';
 import { askText } from '../utils/dialog.js';
 
-const faceSlot = (i) => [W / 2 - 40 + (i % 4) * 124, 190 + Math.floor(i / 4) * 106];
+// 左欄個人資料、右欄 5×4 頭像
+const faceSlot = (i) => [W / 2 + 165 + ((i % 5) - 2) * 118, 206 + Math.floor(i / 5) * 100];
 
 export class ProfileMixin {
   // 某個座位要畫的頭像：多人看各自選的；單機只有你，電腦沒有頭像
@@ -28,10 +29,10 @@ export class ProfileMixin {
     const openTab = (tab) => () => { sfx.play("click"); this.statsFrom = "profile"; this.statsTab = tab; this.statsArm = false; this.backupNote = ""; this.openStats(); };
     this.ovBtns = [
       ...AVATARS.map((a, i) => ({ cx: faceSlot(i)[0], cy: faceSlot(i)[1], w: 96, h: 96, style: "invisible", id: `face-${a.id}`, cmd: () => { sfx.play("click"); setProfileAvatar(a.id); again(); } })),
-      { cx: W / 2 + 146, cy: 514, w: 240, h: 44, text: "不使用頭像", style: PROFILE.avatar ? "ghost" : "solid", color: "#2b6e58", px: 19, cmd: () => { sfx.play("click"); setProfileAvatar(""); again(); } },
-      { cx: W / 2 - 310, cy: 404, w: 190, h: 52, text: "改名字", style: "ghost", px: 21, cmd: () => { sfx.play("click"); this.renameProfile(); } },
-      ...[["stats", "戰績"], ["ach", "成就"], ["col", "收藏"]].map(([tab, label], i) => ({ cx: W / 2 + (i - 1) * 220, cy: 580, w: 200, h: 56, text: label, style: "solid", color: "#2b5b7e", px: 23, cmd: openTab(tab) })),
-      { cx: W / 2, cy: 658, w: 200, h: 50, text: "返回", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); if (this.screen === "menu") this.buildMenuButtons(); } }
+      { cx: W / 2 + 385, cy: 132, w: 170, h: 44, text: "不使用頭像", style: PROFILE.avatar ? "ghost" : "solid", color: "#2b6e58", px: 19, cmd: () => { sfx.play("click"); setProfileAvatar(""); again(); } },
+      { cx: W / 2 - 335, cy: 368, w: 190, h: 52, text: "改名字", style: "ghost", px: 21, cmd: () => { sfx.play("click"); this.renameProfile(); } },
+      ...[["stats", "戰績"], ["ach", "成就"], ["col", "收藏"]].map(([tab, label], i) => ({ cx: W / 2 + (i - 1) * 230, cy: 646, w: 200, h: 56, text: label, style: "solid", color: "#2b5b7e", px: 23, cmd: openTab(tab) })),
+      { cx: W / 2 - 415, cy: 50, w: 140, h: 50, text: "返回", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); if (this.screen === "menu") this.buildMenuButtons(); } }
     ];
   }
 
@@ -50,26 +51,27 @@ export class ProfileMixin {
   }
 
   drawProfile() {
-    text2(ctx, W / 2, 58, "個人檔案", 34, T.GOLD, null, "center", TITLE_FONT);
-    const lx = W / 2 - 310;
-    rrect(ctx, lx - 160, 100, lx + 160, 540, 18, T.WOOD, T.GOLD_DARK, 1.5);
-    if (!drawFace(ctx, lx, 196, 72, PROFILE.avatar)) {
-      ctx.save(); ctx.setLineDash([8, 8]); ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, 196, 72, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-      text2(ctx, lx, 196, "沒有頭像", 17, T.MUTED, null, "center", UI_FONT, "normal");
+    text2(ctx, W / 2, 52, "個人檔案", 34, T.GOLD, null, "center", TITLE_FONT);
+    const lx = W / 2 - 335;
+    rrect(ctx, lx - 150, 94, lx + 150, 590, 18, T.WOOD, T.GOLD_DARK, 1.5);
+    rrect(ctx, W / 2 - 155, 94, W / 2 + 485, 590, 18, T.WOOD, T.GOLD_DARK, 1.5);
+    if (!drawFace(ctx, lx, 182, 66, PROFILE.avatar)) {
+      ctx.save(); ctx.setLineDash([8, 8]); ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, 182, 66, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      text2(ctx, lx, 182, "沒有頭像", 17, T.MUTED, null, "center", UI_FONT, "normal");
     }
-    text2(ctx, lx, 304, PROFILE.name || "尚未取名", 30, PROFILE.name ? T.PAPER : T.MUTED, null);
+    text2(ctx, lx, 280, PROFILE.name || "尚未取名", 30, PROFILE.name ? T.PAPER : T.MUTED, null);
     const title = this.myTitle();
-    if (title) text2(ctx, lx, 344, title, 17, T.GOLD, null, "center", UI_FONT, "normal");
+    if (title) text2(ctx, lx, 314, title, 17, T.GOLD, null, "center", UI_FONT, "normal");
     const t = statsTotal("rounds");
     [`局數 ${t.g}　勝率 ${t.g ? statsRate(t) + "%" : "—"}`, `最高連勝 ${STATS.best}`, `成就 ${doneCount()} / ${ACHIEVEMENTS.length}`]
-      .forEach((line, i) => text2(ctx, lx, 460 + i * 28, line, 18, T.PAPER, null, "center", UI_FONT, "normal"));
+      .forEach((line, i) => text2(ctx, lx, 454 + i * 40, line, 18, T.PAPER, null, "center", UI_FONT, "normal"));
 
-    text2(ctx, W / 2 + 146, 118, "選擇頭像", 21, T.PAPER, null);
+    text2(ctx, W / 2 - 125, 132, "選擇頭像", 22, T.PAPER, null, "left");
     AVATARS.forEach((a, i) => {
       const [x, y] = faceSlot(i), on = PROFILE.avatar === a.id;
-      drawFace(ctx, x, y, 42, a.id, on ? "#ffffff" : T.GOLD_DARK);
-      if (on) { ctx.strokeStyle = T.GOLD; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x, y, 49, 0, Math.PI * 2); ctx.stroke(); }
-      text2(ctx, x, y + 58, a.name, 14, on ? T.GOLD : T.MUTED, null, "center", UI_FONT, "normal");
+      drawFace(ctx, x, y, 34, a.id, on ? "#ffffff" : T.GOLD_DARK);
+      if (on) { ctx.strokeStyle = T.GOLD; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 40, 0, Math.PI * 2); ctx.stroke(); }
+      text2(ctx, x, y + 50, a.name, 15, on ? T.GOLD : T.MUTED, null, "center", UI_FONT, "normal");
     });
   }
 }

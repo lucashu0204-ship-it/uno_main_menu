@@ -12,3 +12,10 @@ export let T = { ...THEMES["朱漆茶室"] };
 
 export const BASE_THEMES = ["朱漆茶室", "月見夜櫻", "枯山水竹"];
 export function setTheme(name) { if (THEMES[name]) T = { ...THEMES[name] }; }
+
+// 設定裡選的基本主題記在這台裝置（成就主題另外記在收藏裡）
+export function savedBaseTheme() {
+  try { const v = localStorage.getItem('uno_theme'); if (BASE_THEMES.includes(v)) return v; } catch { /* 無儲存空間 */ }
+  return BASE_THEMES[0];
+}
+export function saveBaseTheme(name) { try { localStorage.setItem('uno_theme', name); } catch { /* 無儲存空間 */ } }
