@@ -6,7 +6,9 @@ export const THEMES = {
   "枯山水竹": { INK: "#121714", TATAMI: "#233329", TATAMI_D: "#15211a", LACQUER: "#3b4f42", LACQUER_IN: "#1d2922", GOLD: "#c9b37e", GOLD_DARK: "#7d6e49", SHU: "#b84a39", PAPER: "#f2efe9", WOOD: "#28332c", MUTED: "#9aa69e" },
   // 以下兩款要用成就解鎖
   "藍染": { INK: "#0c1220", TATAMI: "#14233b", TATAMI_D: "#0b1526", LACQUER: "#1f4a78", LACQUER_IN: "#10253f", GOLD: "#d8c48a", GOLD_DARK: "#8a7a4c", SHU: "#c9574a", PAPER: "#eef2f4", WOOD: "#17233a", MUTED: "#93a3b8" },
-  "金屏": { INK: "#17110a", TATAMI: "#3a2c12", TATAMI_D: "#221a0b", LACQUER: "#8a6a1f", LACQUER_IN: "#4a3810", GOLD: "#f0d274", GOLD_DARK: "#a58a3a", SHU: "#a8322a", PAPER: "#fbf3df", WOOD: "#2d2210", MUTED: "#bfae86" }
+  "金屏": { INK: "#17110a", TATAMI: "#3a2c12", TATAMI_D: "#221a0b", LACQUER: "#8a6a1f", LACQUER_IN: "#4a3810", GOLD: "#f0d274", GOLD_DARK: "#a58a3a", SHU: "#a8322a", PAPER: "#fbf3df", WOOD: "#2d2210", MUTED: "#bfae86" },
+  "墨夜": { INK: "#08080a", TATAMI: "#18181c", TATAMI_D: "#0e0e11", LACQUER: "#2c2c34", LACQUER_IN: "#151519", GOLD: "#d9d4c4", GOLD_DARK: "#7d786a", SHU: "#a8433b", PAPER: "#f4f1ea", WOOD: "#1d1d22", MUTED: "#9a978f" },
+  "櫻吹雪": { INK: "#1a0f14", TATAMI: "#3a2430", TATAMI_D: "#25161f", LACQUER: "#8a3a56", LACQUER_IN: "#4a1f30", GOLD: "#f4c6a0", GOLD_DARK: "#a9785a", SHU: "#d9557a", PAPER: "#fdf0f3", WOOD: "#331f29", MUTED: "#c09aa8" }
 };
 export let T = { ...THEMES["朱漆茶室"] };
 

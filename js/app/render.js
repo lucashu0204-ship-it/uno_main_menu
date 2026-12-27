@@ -1,4 +1,10 @@
 // 主迴圈與各畫面繪製
+import { drawMenuDecor, drawMenuTitle, sakura } from '../render/menuScene.js';
+import { drawFrame, drawFramed } from '../render/frames.js';
+import { drawMenuBg } from '../render/menuBg.js';
+import { equipped } from '../config/progress.js';
+import { ACHIEVEMENTS } from '../config/achievements.js';
+import { doneCount } from '../config/progress.js';
 import { drawBtn } from '../render/buttons.js';
 import { A, HAND_SCALE } from '../config/access.js';
 import { drawColorMark } from '../render/cards.js';
@@ -24,13 +30,16 @@ export class RenderMixin {
     this.captureFade(now);
     sfx.setScene(this.modal === "tracks" && this.previewScene ? this.previewScene : (this.screen === "game" ? "game" : "menu"));
     ctx.clearRect(0, 0, W, H);
-    drawWashiBg(ctx);
-    drawAmbient(ctx, now);
+    const photo = ["menu", "ach", "col"].includes(this.screen) && drawMenuBg(ctx);
+    if (!photo) drawWashiBg(ctx);
+    drawAmbient(ctx, now, !photo);
 
     const shk = this.shakeOffset(now);
     ctx.save();
     if (shk) ctx.translate(shk[0], shk[1]);
     if (this.screen === "menu") this.renderMenu();
+    else if (this.screen === "ach") this.renderAch();
+    else if (this.screen === "col") this.renderCol();
     else if (this.screen === "mode") this.renderMode();
     else if (this.screen === "game") { this.renderGame(now); if (this.game && this.game.difficulty === "tutorial") this.drawCoach(now); }
     else if (this.screen === "tutorial") this.renderTutorial(now);
@@ -81,7 +90,7 @@ export class RenderMixin {
       text2(ctx, W / 2 + 146, y1 + 204, String(sfx.bgmVolume), 32, sfx.bgmEnabled ? T.GOLD : T.MUTED, null, "center", TITLE_FONT);
       text2(ctx, W / 2 + 146, y1 + 388, String(sfx.volume), 32, T.GOLD, null, "center", TITLE_FONT);
     } else {
-      label("牌桌主題", y1 + 204); label("手牌大小", y1 + 296); label("色盲輔助", y1 + 388);
+      label("手牌大小", y1 + 204); label("色盲輔助", y1 + 296);
       ["red", "yellow", "green", "blue"].forEach((c, i) => drawColorMark(ctx, c, W / 2 + 90 + i * 40, y1 + 388, 12));
     }
   }
@@ -129,32 +138,25 @@ export class RenderMixin {
       }
       return;
     }
-    drawBtn(ctx, b, this.isPressed(b) ? this.pressAmount() : 0);
+    const press = this.isPressed(b) ? this.pressAmount() : 0;
+    if (b.menu) { drawBtn(ctx, { ...b, text: "" }, press); drawMenuDecor(ctx, b, press * 5); return; }
+    drawBtn(ctx, b, press);
   }
 
   renderMenu() {
-    const ex = W * 0.70, ey = 360;
-    const lx = W * 0.30, ly = 195;
-    ctx.fillStyle = blend(T.TATAMI, T.GOLD, 0.12); ctx.strokeStyle = blend(T.GOLD, T.TATAMI, 0.4); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(ex, ey, 245, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    const fan = [
-      [new Card("green", "Reverse"), -210, 38], [new Card("blue", "2"), 210, 38],
-      [new Card("yellow", "7"), -105, 8], [new Card("red", "Skip"), 105, 8],
-      [new Card("black", "Wild+4"), 0, 0]
-    ];
-    for (const [c, dx, dy] of fan) drawCard(ctx, ex + dx - 70, ey + dy - 100, 140, 200, c);
-    ctx.fillStyle = T.LACQUER_IN; ctx.strokeStyle = T.GOLD; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(lx, ly, 138, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = T.SHU; ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(lx, ly, 127, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    text2(ctx, lx, ly, "UNO", 96, "#f4d35e", "#3b0a10", "center", TITLE_FONT);
-    text2(ctx, lx, 355, "和風茶室版 v4.4.0", 26, T.PAPER, null);
-    text2(ctx, lx, 390, "房間設定 · 色盲輔助 · 新手教學", 16, T.MUTED, null, "center", UI_FONT, "normal");
+    const colLeft = W - EDGE - 40 - 330;                     // 右欄左緣
+    const cx = Math.round((colLeft - 80) / 2) + 20;          // 左半部中心
+    drawMenuTitle(ctx, cx);
+    const fan = [[new Card("green", "3"), -186, 18, -0.21], [new Card("blue", "7"), -64, -2, -0.07], [new Card("red", "+2"), 64, -2, 0.07], [new Card("black", "Wild+4"), 186, 18, 0.21]];
+    for (const [c, dx, dy, r] of fan) { ctx.save(); ctx.translate(cx + dx, 498 + dy); ctx.rotate(r); drawCard(ctx, -64, -91, 128, 182, c); ctx.restore(); }
     this.btns.forEach(b => this.drawButton(b));
-    const chip = this.btns.find((b) => b.id === "profile");       // 左上角：頭像（有選才畫）＋名字
+    const chip = this.btns.find((b) => b.id === "profile");  // 左上角名片：頭像＋名字＋稱號與成就進度
     if (chip) {
-      const face = drawFace(ctx, chip.cx - chip.w / 2 + 34, chip.cy, 21, PROFILE.avatar);
-      text2(ctx, chip.cx + (face ? 24 : 0), chip.cy, PROFILE.name || "個人檔案", 21, T.PAPER, null);
+      const x = chip.cx - chip.w / 2, ax = x + 42;
+      if (!drawFace(ctx, ax, chip.cy, 29, PROFILE.avatar)) sakura(ctx, ax, chip.cy, 24, T.GOLD, T.WOOD);
+      drawFrame(ctx, ax, chip.cy, 29, equipped().frame);
+      text2(ctx, x + 84, chip.cy - 14, PROFILE.name || "個人檔案", 24, T.PAPER, null, "left");
+      text2(ctx, x + 84, chip.cy + 18, `${this.myTitle() ? this.myTitle() + " · " : ""}成就 ${doneCount()}/${ACHIEVEMENTS.length}`, 17, T.GOLD, null, "left", UI_FONT, "normal");
     }
   }
 
@@ -271,7 +273,8 @@ export class RenderMixin {
 
     const hideN = (this.ovHide && this.ovHide[0] === 0) ? this.ovHide[1] : 0;
     const cnt = Math.max(g.hands[0].length - hideN, 0);
-    drawFace(ctx, 44 + EDGE, 470, 21, this.faceOf(0), g.currentPlayer === 0 && !g.gameOver ? "#f4d35e" : T.GOLD_DARK);
+    const myFace = drawFace(ctx, 44 + EDGE, 470, 21, this.faceOf(0), g.currentPlayer === 0 && !g.gameOver ? "#f4d35e" : T.GOLD_DARK);
+    drawFramed(ctx, 44 + EDGE, 470, 21, myFace, this.frameOf(0));
     text2(ctx, 122 + EDGE, 462, "你的手牌", 22, T.PAPER, null);
     text2(ctx, 122 + EDGE, 490, `${cnt} 張`, 19, T.MUTED, null, "center", UI_FONT, "normal");
 
@@ -311,7 +314,7 @@ export class RenderMixin {
     rrect(ctx, x1, y1, x2, y2, 11, T.WOOD, active ? (isEasy ? DRAGON_GOLD : T.GOLD) : T.GOLD_DARK, active ? 2.5 : 1.5);
 
     const nameText = g.nameOf(p);
-    const face = drawFace(ctx, x1 + 30, y1 + 30, 19, this.faceOf(p));
+    const face = drawFramed(ctx, x1 + 30, y1 + 30, 19, drawFace(ctx, x1 + 30, y1 + 30, 19, this.faceOf(p)), this.frameOf(p));
     text2(ctx, x1 + (face ? 58 : 16), y1 + 30, nameText, 22, isEasy ? DRAGON_GOLD : T.PAPER, null, "left");
     text2(ctx, x2 - 16, y1 + 30, `${count} 張`, 21, active ? (isEasy ? DRAGON_GOLD : T.GOLD) : T.MUTED, null, "right", UI_FONT, "normal");
 
@@ -402,7 +405,7 @@ export class RenderMixin {
     ctx.fillRect(0, 0, W, H);
 
     let mw = 560, mh = 520, title = "", border = T.GOLD;
-    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v4.4.0"; }
+    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v4.5.0"; }
     else if (this.modal === "notice") { mw = 500; mh = 270; title = "多人連線"; }
     else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "返回主選單"; border = T.SHU; }
     else if (this.modal === "color") { mw = 600; mh = 300; title = "選擇下一個顏色"; }
@@ -415,7 +418,7 @@ export class RenderMixin {
       else { mw = 700; mh = this.online ? 500 : 430; border = this.game.winner === 0 ? T.GOLD : T.MUTED; }
     }
     else if (this.modal === "difficulty") { mw = 820; mh = this.difficultyGeom().mh; title = "選擇難度"; }
-    else if (this.modal === "stats") { mw = 660; mh = 660; title = ""; }
+    else if (this.modal === "stats") { mw = 660; mh = 660; title = "戰績"; }
 
     const x1 = W / 2 - mw / 2, y1 = H / 2 - mh / 2, x2 = W / 2 + mw / 2, y2 = H / 2 + mh / 2;
     rrect(ctx, x1 + 6, y1 + 10, x2 + 6, y2 + 10, 16, "#080706", null);
@@ -429,12 +432,12 @@ export class RenderMixin {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x1 + 42, y1 + 78); ctx.lineTo(x2 - 42, y1 + 78); ctx.stroke();
       const logs = [
-        "◆ 個人檔案：改名字、內建頭像、戰績與 25 個成就",
-        "◆ 解鎖牌背、牌桌主題、稱號與稀有語錄（收藏分頁）",
-        "◆ 設定分頁整理，切換畫面改為交叉淡化",
-        "◆ 單機房規、快速模式、選曲與對局配樂（v4.3）",
-        "◆ 多人斷線重連、連續對戰、房規（v4.2～4.3）",
-        "◆ +2 / +4、迴轉、變色、UNO 特效（v4.2）"
+        "◆ 主畫面全新設計：新背景、名片、成就與收藏入口",
+        "◆ 成就獨立成頁：分四類、有進度條，增加到 45 個",
+        "◆ 收藏獨立成頁：新增頭像框、牌背、主題、稱號、語錄",
+        "◆ 頭像增加到 20 款，個人檔案版面重排",
+        "◆ 對局中顯示頭像框；主題改在收藏裡更換",
+        "◆ 進多人房間前提醒取名，手機按鈕遠離圓角"
       ];
       logs.forEach((line, i) => {
         text2(ctx, x1 + 46, y1 + 118 + i * 37, line, 18, T.PAPER, null, "left", UI_FONT, "normal");

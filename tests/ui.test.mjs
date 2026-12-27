@@ -9,7 +9,7 @@ setInterval(tick, 16);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const click = async (x, y) => { await sleep(320); handlers.pointerdown({ preventDefault() {}, isPrimary: true, clientX: x, clientY: y }); };
 await click(680, 532);            // 進入茶室
-await click(408, 452);            // 開始遊戲
+await click(1127, 264);            // 開始遊戲
 await click(350, 365);            // 單機遊戲
 await click(930, 320);            // 困難模式
 await sleep(1800);

@@ -33,7 +33,7 @@ export function createHub(roomOpts = {}, { codeFn = null } = {}) {   // codeFn�
               r = rooms.get(String(m.code || '').toUpperCase());
               if (!r) return send(id, { t: 'error', msg: '找不到房間' });
             }
-            me.room = r; r.join(id, m.name, m.title, m.avatar);
+            me.room = r; r.join(id, m.name, m.title, m.avatar, m.frame);
             if (r.seatOf(id) < 0) me.room = null;
             break;
           }

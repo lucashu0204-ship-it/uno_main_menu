@@ -32,6 +32,8 @@ html = html.replace('<script type="module" src="js/main.js"></script>', "<script
 for name in ("我是.mp3", "我才是.mp3", "菜就多練.mp3", "柳琪.mp3"):
     encoded = base64.b64encode((root / "audio" / name).read_bytes()).decode("ascii")
     html = html.replace(f"'audio/{name}'", f"'data:audio/mpeg;base64,{encoded}'")
+bg = base64.b64encode((root / "assets" / "menu-bg.jpg").read_bytes()).decode("ascii")
+html = html.replace("'assets/menu-bg.jpg'", f"'data:image/jpeg;base64,{bg}'")
 out = root / "dist" / "uno.html"
 out.parent.mkdir(exist_ok=True)
 out.write_text(html, encoding="utf-8")

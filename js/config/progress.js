@@ -1,9 +1,9 @@
 // 成就進度：判定、儲存、匯出 / 匯入
-import { ACHIEVEMENTS, BACKS, BONUS_THEMES, TITLES } from './achievements.js';
+import { ACHIEVEMENTS, BACKS, BONUS_THEMES, FRAMES, TITLES, achValue } from './achievements.js';
 import { STATS, importStats } from './stats.js';
 
 const PROGRESS_KEY = "uno_ach_v1";
-const progressBlank = () => ({ done: {}, c: { jumps: 0, dragonWins: 0, hardStreak: 0 }, equip: { back: "classic", theme: "", title: "" } });
+const progressBlank = () => ({ done: {}, c: { jumps: 0, dragonWins: 0, hardStreak: 0, uno: 0, hardWins: 0, wildWins: 0, plus4Wins: 0, cleanWins: 0, comebacks: 0 }, equip: { back: "classic", theme: "", title: "", frame: "" } });
 
 function progressClean(raw) {
   const p = progressBlank();
@@ -27,6 +27,13 @@ export function unlock(id) {
 export const doneCount = () => Object.keys(PROGRESS.done).length;
 export const rewardOpen = (r) => (!r.need && !r.count) || (r.need ? !!PROGRESS.done[r.need] : doneCount() >= r.count);
 
+// 進度條用的累計數字
+export function progressValues() {
+  const r = STATS.rounds, all = Object.values(r);
+  return { ...PROGRESS.c, wins: all.reduce((a, x) => a + x.w, 0), games: all.reduce((a, x) => a + x.g, 0), best: STATS.best, points: STATS.points, bestRound: STATS.bestRound,
+    onlineWins: r.online.w, normalWins: r.normal.w, dragonWins: Math.max(r.easy.w, PROGRESS.c.dragonWins), matchWins: Object.values(STATS.matches).reduce((a, m) => a + m.w, 0), done: doneCount() };
+}
+
 // 由戰績就能判斷的成就（舊紀錄也會補發）
 export function checkStats() {
   const S = STATS, rounds = Object.values(S.rounds), wins = rounds.reduce((a, r) => a + r.w, 0), games = rounds.reduce((a, r) => a + r.g, 0);
@@ -39,10 +46,12 @@ export function checkStats() {
   if (S.best >= 5) unlock("streak5");
   if (S.rounds.online.w > 0) unlock("online1");
   if (Object.values(S.matches).some((m) => m.w > 0)) unlock("match1");
-  if (Math.max(S.rounds.easy.w, PROGRESS.c.dragonWins) >= 10) unlock("dragon");
+  const values = progressValues();
+  for (const a of ACHIEVEMENTS) if (a.stat && a.stat !== "done" && achValue(a, values) >= a.goal) unlock(a.id);
+  if (doneCount() >= 30) unlock("done30");
 }
 
-export function noteUno() { unlock("uno_first"); }
+export function noteUno() { PROGRESS.c.uno++; saveProgress(); unlock("uno_first"); checkStats(); }
 export function noteStack(total) { if (total >= 8) unlock("stack8"); }
 export function noteJump() {
   PROGRESS.c.jumps++; saveProgress();
@@ -55,6 +64,14 @@ export function noteRound(info) {
   const { won, diff, std } = info;
   if (diff === "easy" && won) PROGRESS.c.dragonWins++;
   if (diff === "hard" && std) PROGRESS.c.hardStreak = won ? PROGRESS.c.hardStreak + 1 : 0;
+  if (won) {
+    const c = PROGRESS.c;
+    if (diff === "hard" && std) c.hardWins++;
+    if (info.finisher === "Wild" || info.finisher === "Wild+4") c.wildWins++;
+    if (info.finisher === "Wild+4") c.plus4Wins++;
+    if (std && info.drew === 0) c.cleanWins++;
+    if (info.maxHand >= 15) c.comebacks++;
+  }
   saveProgress();
   if (won) {
     if (info.used7) unlock("seven");
@@ -99,5 +116,6 @@ export function importCode(code) {
 export function equipped() {
   const e = PROGRESS.equip;
   const back = BACKS.find((b) => b.id === e.back), title = TITLES.find((t) => t.id === e.title), theme = BONUS_THEMES.find((t) => t.id === e.theme);
-  return { back: back && rewardOpen(back) ? back.id : "classic", title: title && rewardOpen(title) ? title.id : "", theme: theme && rewardOpen(theme) ? theme.id : "" };
+  const frame = FRAMES.find((x) => x.id === e.frame);
+  return { frame: frame && rewardOpen(frame) ? frame.id : "", back: back && rewardOpen(back) ? back.id : "classic", title: title && rewardOpen(title) ? title.id : "", theme: theme && rewardOpen(theme) ? theme.id : "" };
 }

@@ -1,3 +1,4 @@
+import { equipped } from '../config/progress.js';
 // 多人連線：連線流程、大廳，以及把伺服器狀態接到既有的牌桌畫面
 import { sfx } from '../audio/sfx.js';
 import { CH, CW, EMOTES, H } from '../config/constants.js';
@@ -184,8 +185,8 @@ export class OnlineMixin {
     if (this.net !== net) return;
     this.connecting = false; this.netNotice = '';
     const title = this.myTitle();
-    const avatar = PROFILE.avatar;
-    net.send(kind === 'create' ? { t: 'create', name, title, avatar } : { t: 'join', code, name, title, avatar });
+    const avatar = PROFILE.avatar, frame = equipped().frame;
+    net.send(kind === 'create' ? { t: 'create', name, title, avatar, frame } : { t: 'join', code, name, title, avatar, frame });
   }
 
   onNetMessage(m) {

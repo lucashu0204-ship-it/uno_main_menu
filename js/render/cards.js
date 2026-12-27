@@ -109,7 +109,13 @@ const BACK_LOOKS = {
   wave:    { base: "#12355c", disc: "#1f5f8f", ring: "#e8f1f8", text: "#f3ead8", pattern: "wave" },
   enso:    { base: "#ece4d2", disc: "#1a1412", ring: "#8c1f1a", text: "#f3ead8" },
   asanoha: { base: "#1d4a3a", disc: "#c83e37", ring: "#e9dcae", text: "#fff4d6", pattern: "hemp" },
-  gold:    { base: "#b8902f", disc: "#3b0a10", ring: "#fff0b8", text: "#f4d35e", pattern: "hemp" }
+  gold:    { base: "#b8902f", disc: "#3b0a10", ring: "#fff0b8", text: "#f4d35e", pattern: "hemp" },
+  moon:    { base: "#141a3a", disc: "#f3e2a0", ring: "#fff6cf", text: "#141a3a", pattern: "petal" },
+  koi:     { base: "#e9e2d0", disc: "#c8372e", ring: "#1a1412", text: "#fff4d6", pattern: "wave" },
+  bamboo:  { base: "#2f5a32", disc: "#e6efd0", ring: "#b9d27a", text: "#2f5a32", pattern: "hemp" },
+  ember:   { base: "#3a0e0a", disc: "#f0703a", ring: "#ffd28a", text: "#3a0e0a", pattern: "wave" },
+  violet:  { base: "#3c234d", disc: "#c59bff", ring: "#f0e4ff", text: "#2a1638", pattern: "petal" },
+  legend:  { base: "#0c0b0a", disc: "#d4af37", ring: "#fff0b8", text: "#0c0b0a", pattern: "wave" }
 };
 
 export function drawBack(ctx, x, y, w, h, dim = 0, style = BACK_STYLE.id) {

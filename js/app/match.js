@@ -56,10 +56,7 @@ export class MatchMixin {
   openStats() {
     this.modal = "stats"; this.lockInput(200);
     const armed = !!this.statsArm;
-    if (this.statsTab === "ach") { this.ovBtns = this.achBtns(); return; }
-    if (this.statsTab === "col") { this.ovBtns = this.colBtns(); return; }
     this.ovBtns = [
-      ...this.statsTabBtns(),
       { cx: W / 2 - 130, cy: H / 2 + 270, w: 240, h: 58, text: armed ? "再按一次確認重設" : "重設戰績", style: armed ? "solid" : "ghost", color: T.SHU, px: 20,
         cmd: () => { sfx.play("click"); if (this.statsArm) { resetStats(); this.statsArm = false; } else this.statsArm = true; this.openStats(); } },
       { cx: W / 2 + 130, cy: H / 2 + 270, w: 200, h: 58, text: "關閉", style: "solid", color: T.SHU, px: 22,
@@ -68,8 +65,6 @@ export class MatchMixin {
   }
 
   drawStats(x1, top, x2) {
-    if (this.statsTab === "ach") return this.drawAchievements(x1, top);
-    if (this.statsTab === "col") return this.drawCollection(x1, top);
     const y1 = top + 44;                                        // 上面留給分頁按鈕
     const cols = [x1 + 50, x1 + 270, x1 + 360, x1 + 450, x1 + 560];
     ctx.strokeStyle = blend(T.GOLD, T.WOOD, 0.55); ctx.lineWidth = 1;

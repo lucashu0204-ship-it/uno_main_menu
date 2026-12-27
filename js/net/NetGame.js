@@ -48,6 +48,7 @@ export class NetGame extends UNOGame {
     this.isHost = !!s.isHost;
     this.titles = bySlot(s.titles, '');
     this.avatars = bySlot(s.avatars, '');
+    this.frames = bySlot(s.frames, '');
   }
 
   unoUntil() { return this._unoUntil || 0; }

@@ -22,14 +22,23 @@ if (window.PointerEvent) {
     e.preventDefault();
     if (!e.isPrimary) return;
     app.handlePointer(e.clientX, e.clientY);
+    if (app.drag && canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch { /* 不支援 */ } }
   }, { passive: false });
+  canvas.addEventListener("pointermove", (e) => { if (e.isPrimary) app.handleMove(e.clientY); });
+  canvas.addEventListener("pointerup", (e) => { if (e.isPrimary) app.endDrag(false); });
+  canvas.addEventListener("pointercancel", () => app.endDrag(true));
 } else {
   canvas.addEventListener("touchstart", (e) => {
     e.preventDefault();
     if (e.touches && e.touches.length > 0) app.handlePointer(e.touches[0].clientX, e.touches[0].clientY);
   }, { passive: false });
   canvas.addEventListener("mousedown", (e) => { e.preventDefault(); app.handlePointer(e.clientX, e.clientY); });
+  canvas.addEventListener("touchmove", (e) => { e.preventDefault(); if (e.touches[0]) app.handleMove(e.touches[0].clientY); }, { passive: false });
+  canvas.addEventListener("mousemove", (e) => app.handleMove(e.clientY));
+  for (const ev of ["touchend", "mouseup"]) canvas.addEventListener(ev, () => app.endDrag(false));
 }
+
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); app.handleWheel(e.deltaY); }, { passive: false });
 
 // 複製 / 分享要在「放開」或「點擊」事件裡執行才算有效的使用者操作（任一事件先到就執行，只會執行一次）
 for (const ev of ['pointerup', 'touchend', 'mouseup', 'click']) canvas.addEventListener(ev, () => { if (app) app.flushGesture(); });

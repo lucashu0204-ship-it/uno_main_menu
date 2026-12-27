@@ -35,10 +35,12 @@ export class InputMixin {
     this.tapFx.push({ kind: "tap", x: mx, y: my, t0: performance.now() });          // 任何點擊都有漣漪回饋
     if (this.tapFx.length > 12) this.tapFx.shift();
 
+    if (this.isPage() && this.startDrag(mx, my)) return;
+
     const list = this.modal ? this.ovBtns : this.btns;
     let best = null, bestD = Infinity;             // 點擊範圍重疊時，選「離中心最近」的按鍵
     for (const b of list) {
-      if (b.disabled && !b.hint) continue;
+      if (b.scroll || (b.disabled && !b.hint)) continue;
       const g = btnGeom(b);
       const dx = Math.abs(mx - b.cx) / (g.hitW / 2), dy = Math.abs(my - b.cy) / (g.hitH / 2);
       if (dx <= 1 && dy <= 1 && Math.max(dx, dy) < bestD) { bestD = Math.max(dx, dy); best = b; }
@@ -90,6 +92,11 @@ export class InputMixin {
       this.selectedIdx = null;
     }
   }
+
+  // 放在畫布上的 Y 座標（滑動用）
+  canvasY(clientY) { const r = canvas.getBoundingClientRect(); return (clientY - r.top) * (H / r.height); }
+  handleMove(clientY) { if (this.drag) this.moveDrag(this.canvasY(clientY)); }
+  handleWheel(dy) { if (this.isPage()) this.scrollBy(dy); }
 
   // 需要「使用者操作」的動作（複製、分享）：iOS 等瀏覽器只承認手指「放開」或點擊事件，按下時執行會被擋
   flushGesture() {

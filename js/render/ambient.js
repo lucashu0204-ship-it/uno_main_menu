@@ -22,10 +22,10 @@ function petal(ctx, s) {
   ctx.fill();
 }
 
-export function drawAmbient(ctx, now) {
+export function drawAmbient(ctx, now, glow = true) {
   const dt = Math.min((now - (last || now)) / 1000, 0.05); last = now;
   const pulse = 0.78 + 0.22 * Math.sin(now / 520) + 0.05 * Math.sin(now / 130);
-  for (const [x, y] of LANTERNS()) {
+  for (const [x, y] of glow ? LANTERNS() : []) {
     const g = ctx.createRadialGradient(x, y, 6, x, y, 150);
     g.addColorStop(0, `rgba(255,190,110,${0.30 * pulse})`); g.addColorStop(1, 'rgba(255,160,80,0)');
     ctx.fillStyle = g; ctx.fillRect(x - 150, y - 150, 300, 300);

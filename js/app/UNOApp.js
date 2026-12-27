@@ -2,6 +2,7 @@
 import { applyMixins } from '../utils/mixin.js';
 
 import { ScreensMixin } from './screens.js';
+import { PagesMixin } from './pages.js';
 import { GameplayMixin } from './gameplay.js';
 import { EffectsMixin } from './effects.js';
 import { InputMixin } from './input.js';
@@ -68,6 +69,7 @@ export class UNOApp {
     else if (this.screen === "mode") this.buildModeButtons();
     else if (this.screen === "game") this.setupGameButtons();
     else if (this.screen === "tutorial") this.buildTutorialButtons();
+    else if (this.screen === "ach" || this.screen === "col") this.buildPageButtons();
     if (this.modal === "changelog") this.openChangelog();
     else if (this.modal === "notice") this.openNotice();
     else if (this.modal === "confirmQuit") this.openConfirmQuit();
@@ -131,4 +133,4 @@ export class UNOApp {
   }
 }
 
-applyMixins(UNOApp, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin, CollectionMixin, ProfileMixin);
+applyMixins(UNOApp, PagesMixin, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin, CollectionMixin, ProfileMixin);

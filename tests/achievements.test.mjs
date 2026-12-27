@@ -24,7 +24,7 @@ const info = (o) => ({ won: true, diff: 'normal', std: true, used7: false, hit4:
 
 // ---- 資料完整性 ----
 const ids = new Set(ACHIEVEMENTS.map((a) => a.id));
-check(ids.size === ACHIEVEMENTS.length && ACHIEVEMENTS.length === 25, `25 個不重複的成就（${ACHIEVEMENTS.length}）`);
+check(ids.size === ACHIEVEMENTS.length && ACHIEVEMENTS.length === 45, `45 個不重複的成就（${ACHIEVEMENTS.length}）`);
 check([...BACKS, ...TITLES, ...BONUS_EMOTES].every((r) => !r.need || ids.has(r.need)), '每個獎勵的條件都是存在的成就');
 
 // ---- 舊戰績補發 ----
@@ -60,28 +60,30 @@ P.PROGRESS.done = P.PROGRESS.done; delete P.PROGRESS.done.dragon;
 
 // ---- 介面：分頁、裝備 ----
 app.showMainMenu(); app.modal = null;
-app.btns.find((b) => b.id === 'profile').cmd(); await sleep(100);
-app.ovBtns.find((b) => b.text === '戰績').cmd(); await sleep(100);
-const tab = (t) => app.ovBtns.find((b) => b.text === t);
-check(app.modal === 'stats' && tab('戰績') && tab('成就') && tab('收藏'), '戰績頁有三個分頁');
-tab('成就').cmd(); await sleep(100);
-check(app.statsTab === 'ach' && tab('下一頁'), '成就分頁');
-tab('下一頁').cmd(); await sleep(60); check(app.achPage === 1, '翻頁');
-tab('收藏').cmd(); await sleep(100);
-const backs = app.ovBtns.filter((b) => b.w === 74);
-check(backs.length === 6, '六款牌背');
-check(!backs[1].disabled && !backs[3].disabled, '已解鎖的牌背可選');
-backs[1].cmd(); await sleep(60);
+const btn = (t) => app.btns.find((b) => b.text === t || b.id === t);
+btn('成就').cmd(); await sleep(100);
+check(app.screen === 'ach' && btn('傳說'), '成就是獨立頁面');
+btn('傳說').cmd(); await sleep(60); check(app.achCat === 3, '切換分類');
+btn('返回').cmd(); await sleep(60); btn('收藏').cmd(); await sleep(100);
+check(app.screen === 'col' && app.btns.filter((b) => /^item-/.test(b.id || '')).length === 12, '收藏頁有 12 款牌背');
+btn('item-sakura').cmd(); await sleep(60);
 check(BACK_STYLE.id === 'sakura' && JSON.parse(store.uno_ach_v1).equip.back === 'sakura', '裝備牌背並記住');
-const titleBtn = () => app.ovBtns.find((b) => /^稱號/.test(b.text));
-titleBtn().cmd(); await sleep(60);
-check(app.myTitle() !== '' && titleBtn().text.includes(app.myTitle()), '可切換稱號');
-const blue = app.ovBtns.find((b) => /^藍染/.test(b.text));
-check(blue && blue.disabled, '未解鎖的主題不能選（藍染需要三冠）');
-P.unlock('all_win'); app.openStats(); app.ovBtns.find((b) => /^藍染/.test(b.text)).cmd(); await sleep(60);
+btn('稱號').cmd(); await sleep(60); app.btns.find((b) => /^item-/.test(b.id || '') && b.id !== 'item-none' && !b.disabled).cmd();
+check(app.myTitle() !== '', '可裝備稱號');
+btn('牌桌主題').cmd(); await sleep(60);
+check(btn('item-藍染').disabled, '未解鎖的主題不能選');
+P.unlock('all_win'); app.buildPageButtons(); btn('item-藍染').cmd(); await sleep(60);
 check(app.themeName === '藍染' && P.equipped().theme === '藍染', '解鎖後可使用新主題');
-app.ovBtns.find((b) => b.text === '關閉').cmd();
-check(app.myEmotes().length === 14, `解鎖的語錄加進選單（11 + 3，實際 ${app.myEmotes().length}）`);
+// 滑動：拖曳會捲動且不誤觸，輕點才套用
+btn('牌背').cmd(); await sleep(60);
+const before_ = BACK_STYLE.id, first = btn('item-classic');
+check(app.scrollMax() > 0 && app.startDrag(first.cx, first.cy + 200), '內容超出時可滑動');
+app.moveDrag(first.cy - 100); app.endDrag(false);
+check(app.scrollY > 0 && BACK_STYLE.id === before_, '滑動不會誤套用');
+app.resetScroll(); app.startDrag(first.cx, first.cy); app.endDrag(false);
+check(BACK_STYLE.id === 'classic', '輕點會套用');
+btn('返回').cmd();
+check(app.myEmotes().length === 11 + BONUS_EMOTES.filter(P.rewardOpen).length, `解鎖的語錄加進選單（11 + N，實際 ${app.myEmotes().length}）`);
 
 // ---- 實際對局：喊 UNO、贏局、橫幅與結算 ----
 for (const k of Object.keys(P.PROGRESS.done)) delete P.PROGRESS.done[k];

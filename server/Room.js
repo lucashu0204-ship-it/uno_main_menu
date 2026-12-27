@@ -4,6 +4,7 @@ import { snapshotFor } from '../js/game/view.js';
 import { scoreRound } from '../js/game/scoring.js';
 import { ruleSummary } from '../js/config/rules.js';
 import { avatarId } from '../js/config/profile.js';
+import { frameId } from '../js/config/achievements.js';
 
 const COLORS = ['red', 'yellow', 'green', 'blue'];
 const BOT_DELAY = 900;               // 電腦出牌間隔（毫秒）
@@ -34,11 +35,11 @@ export class Room {
   seatOf(clientId) { return this.seats.findIndex((s) => s && s.clientId === clientId); }
   humanCount() { return this.seats.filter((s) => s && !s.bot).length; }
 
-  join(clientId, name, title, avatar) {
+  join(clientId, name, title, avatar, frame) {
     if (this.started) return this.err(clientId, '遊戲已開始');
     const seat = this.seats.findIndex((s) => !s);
     if (seat < 0) return this.err(clientId, '房間已滿');
-    this.seats[seat] = { name: String(name || `玩家${seat + 1}`).slice(0, 12), clientId, bot: false, token: newToken(), title: String(title || '').slice(0, 8), avatar: avatarId(avatar) };
+    this.seats[seat] = { name: String(name || `玩家${seat + 1}`).slice(0, 12), clientId, bot: false, token: newToken(), title: String(title || '').slice(0, 8), avatar: avatarId(avatar), frame: frameId(frame) };
     if (!this.hostId) this.hostId = clientId;
     this.send(clientId, { t: 'joined', code: this.code, seat, token: this.seats[seat].token });
     this.checkEmpty();
@@ -199,7 +200,7 @@ export class Room {
       this.timers.forEach(clearTimeout); this.timers.clear();
       this.series = null; this.round = null; this.nextAt = 0; this.nextTimer = null; this.idleTimer = null; this.emptyTimer = null;
       this.game = null; this.ev = null; this.turn = null; this.turnTimer = null;
-      this.seats = this.seats.map((s) => (s && s.clientId ? { name: s.name, clientId: s.clientId, bot: false, token: s.token || newToken(), title: s.title || '', avatar: s.avatar || '' } : null));
+      this.seats = this.seats.map((s) => (s && s.clientId ? { name: s.name, clientId: s.clientId, bot: false, token: s.token || newToken(), title: s.title || '', avatar: s.avatar || '', frame: s.frame || '' } : null));
       while (this.seats.length < 4) this.seats.push(null);
       if (!this.seats.some((s) => s && s.clientId === this.hostId)) this.hostId = this.seats.find(Boolean)?.clientId ?? null;
       if (!this.hostId) return this.afterEmpty();
@@ -376,7 +377,7 @@ export class Room {
 
   broadcastLobby() {
     const seats = this.seats.concat(Array(Math.max(0, 4 - this.seats.length)).fill(null));
-    const players = seats.map((s, seat) => s && { seat, name: s.name, host: !!s.clientId && s.clientId === this.hostId, away: !!s.away, title: s.title || '', avatar: s.avatar || '' });
+    const players = seats.map((s, seat) => s && { seat, name: s.name, host: !!s.clientId && s.clientId === this.hostId, away: !!s.away, title: s.title || '', avatar: s.avatar || '', frame: s.frame || '' });
     seats.forEach((s, seat) => s?.clientId && this.send(s.clientId, { t: 'lobby', code: this.code, players, you: seat, settings: { ...this.settings } }));
   }
   broadcastState() {
@@ -388,7 +389,7 @@ export class Room {
     const nextMs = this.nextAt ? Math.max(0, this.nextAt - Date.now()) : null;
     const away = this.seats.map((s) => !!(s && s.away));
     this.seats.forEach((s, seat) => s?.clientId && this.send(s.clientId,
-      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs, unoLeft, series: sr, round: g.gameOver ? this.round : null, nextMs, away, isHost: s.clientId === this.hostId, titles: this.seats.map((x) => (x && !x.bot && x.title) || ''), avatars: this.seats.map((x) => (x && !x.bot && x.avatar) || '') }));
+      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs, unoLeft, series: sr, round: g.gameOver ? this.round : null, nextMs, away, isHost: s.clientId === this.hostId, titles: this.seats.map((x) => (x && !x.bot && x.title) || ''), avatars: this.seats.map((x) => (x && !x.bot && x.avatar) || ''), frames: this.seats.map((x) => (x && !x.bot && x.frame) || '') }));
   }
   err(clientId, msg) { this.send(clientId, { t: 'error', msg }); }
   later(ms, fn) { const h = setTimeout(() => { this.timers.delete(h); fn(); }, ms); this.timers.add(h); return h; }

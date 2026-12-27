@@ -12,6 +12,6 @@ export function getDiscC() { return [W / 2 + 102, 335]; }
 
 // 語錄選單：靠右（拇指好按），格子夠大
 export function emoteMenuGeom(slots = 12) {
-  const cols = 3, rows = Math.max(4, Math.ceil(slots / cols)), cw = 188, ch = 64, gap = 8, mw = cols * cw + (cols + 1) * gap, mh = rows * ch + (rows + 1) * gap + 40;
+  const cols = slots > 15 ? 4 : 3, rows = Math.max(4, Math.ceil(slots / cols)), cw = 188, ch = 64, gap = 8, mw = cols * cw + (cols + 1) * gap, mh = rows * ch + (rows + 1) * gap + 40;
   return { cols, rows, cw, ch, gap, mw, mh, mx1: W - 24 - EDGE - mw, my1: 482 - mh };
 }

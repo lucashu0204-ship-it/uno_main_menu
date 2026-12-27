@@ -35,7 +35,8 @@ check(app.faceOf(0) === 'fox' && app.faceOf(1) === '' && app.faceOf(3) === '', '
 btn('不使用頭像').cmd(); await sleep(60);
 check(PROFILE.avatar === '' && app.faceOf(0) === '', '可以改回沒有頭像');
 btn('face-cat').cmd(); await sleep(60);
-for (const tab of ['戰績', '成就', '收藏']) {
+check(!btn('成就') && !btn('收藏'), '成就與收藏已移出個人檔案');
+for (const tab of ['戰績']) {
   btn(tab).cmd(); await sleep(80);
   check(app.modal === 'stats' && app.statsTab === { 戰績: 'stats', 成就: 'ach', 收藏: 'col' }[tab], `從個人檔案打開「${tab}」`);
   btn('關閉').cmd(); await sleep(60);
@@ -65,7 +66,7 @@ check(a1 > 0.85 && a1 > a2 && a2 > 0 && app.fadeAlpha(performance.now()) === 0, 
 app.openSettings(); await sleep(100);
 check(btn('聲音') && btn('畫面') && btn('選曲') && btn('bgm') && !btn('hand-big'), '聲音分頁');
 btn('畫面').cmd(); await sleep(60);
-check(btn('hand-big') && btn('colorblind') && btn('朱漆茶室') && !btn('選曲'), '畫面分頁');
+check(btn('hand-big') && btn('colorblind') && !btn('朱漆茶室') && !btn('選曲'), '畫面分頁');
 btn('聲音').cmd(); await sleep(60); check(!!btn('選曲'), '可切回聲音分頁');
 btn('確定').cmd(); check(app.modal === null, '確定後關閉');
 
@@ -91,7 +92,9 @@ check(app.faceOf(0) === 'cat' && [1, 2, 3].every((p) => app.faceOf(p) === ''), '
   sfx.volume = 4; sfx.bgmVolume = 6; sfx.toggleBGM();
   const again = new SoundEngine();
   check(again.volume === 4 && again.bgmVolume === 6 && again.bgmEnabled === false, '音量與音樂開關重開後保留');
-  app.modal = null; app.showMainMenu(); app.settingsTab = 'view'; app.openSettings(); btn('月見夜櫻').cmd();
+  app.modal = null; app.showMainMenu(); app.settingsTab = 'view'; app.openSettings();
+  check(!btn('月見夜櫻'), '設定裡不再有主題');
+  app.modal = null; app.showPage('col'); app.equipItem('theme', '月見夜櫻');
   app.themeName = ''; app.applyEquipped();
   check(store.uno_theme === '月見夜櫻' && app.themeName === '月見夜櫻', '主題重開後保留');
 }
