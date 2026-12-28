@@ -131,6 +131,7 @@ export class SoundEngine {
       [0.26, 0.35, 0.44, 0.53].forEach((t, i) => { this.tone('sine', 120 - i * 8, 40, 0.3, v * (1.1 + 0.1 * i), t); this.tone('triangle', 200, 70, 0.18, v * 0.5, t); this.burst(200, 0.7, 0.14, v * 0.7, 80, t); });
       this.burst(1800, 0.6, 0.25, v * 0.6, 300, 0.53, true); this.tone('sawtooth', 70, 35, 0.7, v * 0.35, 0.53);
     }
+    else if (type === 'turn') { this.tone('sine', 784, 784, 0.14, v * 0.6); this.tone('sine', 1175, 1175, 0.22, v * 0.6, 0.13); }   // 輪到你
     else if (type === 'dragon') { this.tone('triangle', 880, 880, 0.14, v * 0.45); this.tone('triangle', 1320, 1320, 0.16, v * 0.45, 0.08); }
   }
 }

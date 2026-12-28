@@ -174,7 +174,15 @@ export class PagesMixin {
       let label = item.name || item.id;
       if (this.colTab === 'back') drawBack(ctx, cx - 40, cy - 95, 80, 116, ok ? 0 : 0.65, item.id);
       else if (this.colTab === 'frame') { ctx.fillStyle = T.INK; ctx.beginPath(); ctx.arc(cx, cy - 36, 42, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = ok ? 1 : 0.35; drawFrame(ctx, cx, cy - 36, 42, item.id); ctx.globalAlpha = 1; }
-      else if (this.colTab === 'theme') themePreview(cx - 112, cy - 93, 224, 114, THEMES[item.id], ok);
+      else if (this.colTab === 'theme') {
+        themePreview(cx - 112, cy - 93, 224, 114, THEMES[item.id], ok);
+        if (item.legend) {                                     // 傳說等級：流光外框與標籤
+          ctx.save(); ctx.shadowColor = '#ffd25a'; ctx.shadowBlur = 18 + 10 * Math.sin(performance.now() / 260);
+          rrect(ctx, cx - 132, cy - 105, cx + 132, cy + 105, 16, null, '#ffd25a', 3.5); ctx.restore();
+          rrect(ctx, cx + 56, cy - 100, cx + 126, cy - 68, 16, '#8c1408', '#ffd25a', 2);
+          text2(ctx, cx + 91, cy - 84, '傳說', 19, '#ffe9a8', null, 'center', TITLE_FONT);
+        }
+      }
       else if (this.colTab === 'title') text2(ctx, cx, cy - 36, item.id || '—', 32, ok ? T.GOLD : T.MUTED, null, 'center', TITLE_FONT);
       else { rrect(ctx, cx - 112, cy - 74, cx + 112, cy + 2, 16, ok ? item.bg : T.INK, T.GOLD_DARK, 1.5); text2(ctx, cx, cy - 36, ok ? item.text : '？？？', 28, ok ? item.fg : T.MUTED, null); label = `「${item.stamp}」語錄`; }
       if (this.colTab !== 'title') text2(ctx, cx, cy + 46, label, 27, ok ? T.PAPER : T.MUTED, null);

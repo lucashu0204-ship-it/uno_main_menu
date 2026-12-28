@@ -111,5 +111,43 @@ check(app.faceOf(0) === 'cat' && [1, 2, 3].every((p) => app.faceOf(p) === ''), '
   answer = null; check(await app.getPlayerName() === '阿明', '取過名就不再問');
 }
 
+{
+  const { A } = await import('../js/config/access.js');
+  check(A.bannerSolo === false && A.bannerMulti === true && A.fx === true, '大提示：單人預設關、多人預設開');
+  app.modal = null; app.showMainMenu(); app.settingsTab = 'view'; app.openSettings(); btn('bannerSolo').cmd(); btn('bannerMulti').cmd();
+  check(A.bannerSolo === true && A.bannerMulti === false && store.uno_banner_solo === '1' && store.uno_banner_multi === '0', '大提示開關會儲存');
+}
+{
+  const { Room } = await import('../server/Room.js');
+  const got = [];
+  const room = new Room('TEST', (id, m) => got.push([id, m]));
+  room.join('a', '甲'); room.join('b', '乙'); room.start('a');
+  room.throwItem('a', 1, 'tomato'); room.throwItem('a', 1, 'tomato'); room.throwItem('a', 0, 'tea'); room.throwItem('b', 0, 'bomb');
+  check(got.filter(([, m]) => m.t === 'throw').length === 2, '丟東西：廣播給兩人一次，冷卻、丟自己、不明物品都擋下');
+  room.game.hands[1] = []; room.game.winner = 1; room.game.gameOver = true; room.onGameOver(); room.onGameOver();
+  const board = room.boardFor(room.seats[1].token);
+  check(board[0].name === '乙' && board[0].me && board[0].wins === 1 && board[0].games === 1, '排行榜只記一次並依勝場排序');
+  room.close();
+}
+{
+  const { addHistory, loadHistory } = await import('../js/config/history.js');
+  for (let i = 0; i < 105; i++) addHistory({ w: i % 2 === 0, d: 'normal', dr: 2, c: [1, 0, 0, 0, 0] });
+  check(loadHistory().length === 100, '只保留最近 100 局');
+  app.modal = null; app.openCharts(); await sleep(80);
+  check(app.screen === 'chart' && app.btns.some((b) => b.text === '返回'), '數據圖表頁可開啟');
+}
+{
+  const { Room } = await import('../server/Room.js');
+  const { NetGame } = await import('../js/net/NetGame.js');
+  const { snapshotFor } = await import('../js/game/view.js');
+  const room = new Room('SHOW', () => {});
+  room.join('a', '甲'); room.join('b', '乙'); room.start('a');
+  check(snapshotFor(room.game, 0).reveal === undefined, '對局中不送對手手牌');
+  room.game.gameOver = true; room.game.winner = 0;
+  const view = new NetGame(); view.apply(snapshotFor(room.game, 0));
+  const same = (x, y) => x.map((c) => c.color + c.value).join() === y.map((c) => c.color + c.value).join();
+  check([1, 2, 3].every((p) => same(view.hands[p], room.game.hands[p])), '結算攤開的是真正的手牌');
+  room.close();
+}
 check(errors.length === 0, '不應有例外：' + errors.map((e) => e.stack).join('\n'));
 console.log(`profile test ${fails ? 'FAILED' : 'OK'}`); process.exit(fails ? 1 : 0);

@@ -44,7 +44,7 @@ check(app.coachInfo().title !== undefined, '手牌剩 1 張時教練提示仍可
 app.humanPlay(0, null);
 check(await until(() => app.modal === 'result', 8000), '應顯示教學結算');
 check(app.ovBtns.map((b) => b.text).join() === '再練一局,完成教學', '教學結算按鈕：' + app.ovBtns.map((b) => b.text));
-await click(815, 512);                                       // 完成教學
+app.skipFinale(); await sleep(300); await click(815, 664);                                       // 完成教學
 check(app.screen === 'mode' && !app.modal, '完成教學後回到模式選擇');
 
 // 隨時離開：說明頁

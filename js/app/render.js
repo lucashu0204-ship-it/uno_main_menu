@@ -1,4 +1,5 @@
 // 主迴圈與各畫面繪製
+import { drawLegendFx } from '../render/legend.js';
 import { drawMenuDecor, drawMenuTitle, sakura } from '../render/menuScene.js';
 import { drawFrame, drawFramed } from '../render/frames.js';
 import { drawMenuBg } from '../render/menuBg.js';
@@ -10,10 +11,10 @@ import { A, HAND_SCALE } from '../config/access.js';
 import { drawColorMark } from '../render/cards.js';
 import { drawFace } from '../render/avatar.js';
 import { PROFILE } from '../config/profile.js';
-import { drawLobby, drawNetInfo, drawOnlineMenu, drawRanking } from '../render/lobbyUI.js';
+import { drawLobby, drawNetInfo, drawOnlineMenu, } from '../render/lobbyUI.js';
 import { drawAmbient } from '../render/ambient.js';
 import { sfx } from '../audio/sfx.js';
-import { CH, COLOR_HEX, CW, DIFF_FULL, DIFF_LABEL, DRAGON_GOLD, FH, FW, H, PANEL_H, PANEL_W, TABLE_CH, TABLE_CW, TITLE_FONT, UI_FONT, ZH_COLOR } from '../config/constants.js';
+import { CH, COLOR_HEX, CW, DIFF_LABEL, DRAGON_GOLD, FH, FW, H, PANEL_H, PANEL_W, TABLE_CH, TABLE_CW, TITLE_FONT, UI_FONT, ZH_COLOR } from '../config/constants.js';
 import { EDGE, W, getDiscC, getDrawC, getOppPos } from '../config/layout.js';
 import { T } from '../config/theme.js';
 import { ctx } from '../core/canvas.js';
@@ -22,7 +23,7 @@ import { drawBack, drawCard } from '../render/cards.js';
 import { rrect, text2 } from '../render/primitives.js';
 import { drawTable, drawWashiBg } from '../render/table.js';
 import { blend, easeOutBack, easeOutCubic } from '../utils/math.js';
-import { STATS, statsRate } from '../config/stats.js';
+import { } from '../config/stats.js';
 
 export class RenderMixin {
   loop() {
@@ -30,7 +31,7 @@ export class RenderMixin {
     this.captureFade(now);
     sfx.setScene(this.modal === "tracks" && this.previewScene ? this.previewScene : (this.screen === "game" ? "game" : "menu"));
     ctx.clearRect(0, 0, W, H);
-    const photo = ["menu", "ach", "col"].includes(this.screen) && drawMenuBg(ctx);
+    const photo = ["menu", "ach", "col", "chart"].includes(this.screen) && drawMenuBg(ctx);
     if (!photo) drawWashiBg(ctx);
     drawAmbient(ctx, now, !photo);
 
@@ -40,6 +41,7 @@ export class RenderMixin {
     if (this.screen === "menu") this.renderMenu();
     else if (this.screen === "ach") this.renderAch();
     else if (this.screen === "col") this.renderCol();
+    else if (this.screen === "chart") this.renderCharts();
     else if (this.screen === "mode") this.renderMode();
     else if (this.screen === "game") { this.renderGame(now); if (this.game && this.game.difficulty === "tutorial") this.drawCoach(now); }
     else if (this.screen === "tutorial") this.renderTutorial(now);
@@ -74,6 +76,7 @@ export class RenderMixin {
     ctx.restore();
 
     if (this.modal) this.renderModal(now);
+    this.drawSocial(now);
     this.drawNetBanner(now);
     this.drawBanner(now);
     this.drawScreenFade(now);
@@ -84,14 +87,14 @@ export class RenderMixin {
   drawSettingsRows(x1, y1, x2) {
     const label = (text, y) => text2(ctx, x1 + 40, y, text, 21, T.PAPER, null, "left");
     const line = (y) => { ctx.strokeStyle = blend(T.GOLD, T.WOOD, 0.75); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x1 + 32, y); ctx.lineTo(x2 - 32, y); ctx.stroke(); };
-    [158, 250, 342, 434].forEach((dy) => line(y1 + dy));
+    (this.settingsTab === "view" ? [148, 220, 292, 364, 436] : [158, 250, 342, 434]).forEach((dy) => line(y1 + dy));
     if ((this.settingsTab || "sound") === "sound") {
       label("背景音樂", y1 + 204); label("配樂曲目", y1 + 296); label("操作音效", y1 + 388);
       text2(ctx, W / 2 + 146, y1 + 204, String(sfx.bgmVolume), 32, sfx.bgmEnabled ? T.GOLD : T.MUTED, null, "center", TITLE_FONT);
       text2(ctx, W / 2 + 146, y1 + 388, String(sfx.volume), 32, T.GOLD, null, "center", TITLE_FONT);
     } else {
-      label("手牌大小", y1 + 204); label("色盲輔助", y1 + 296);
-      ["red", "yellow", "green", "blue"].forEach((c, i) => drawColorMark(ctx, c, W / 2 + 90 + i * 40, y1 + 388, 12));
+      label("手牌大小", y1 + 184); label("色盲輔助", y1 + 256); label("回合大提示", y1 + 328); label("丟東西特效", y1 + 400);
+      ["red", "yellow", "green", "blue"].forEach((c, i) => drawColorMark(ctx, c, W / 2 + 90 + i * 40, y1 + 256, 12));
     }
   }
 
@@ -162,6 +165,7 @@ export class RenderMixin {
 
   renderMode() {
     drawTable(ctx);
+    drawLegendFx(ctx, performance.now());
     ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
     ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
     text2(ctx, 26 + EDGE, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
@@ -173,6 +177,7 @@ export class RenderMixin {
   renderGame(now) {
     const g = this.game;
     drawTable(ctx);
+    drawLegendFx(ctx, performance.now());
     this.drawDirectionFlow(now);
     ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
     ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
@@ -284,6 +289,7 @@ export class RenderMixin {
     if (hso) { ctx.save(); ctx.translate(hso[0], hso[1]); }
     this.renderHand(myTurn);
     if (hso) ctx.restore();
+    this.drawTurnCue(now);
 
     const pend = (g.mustDraw && g.pendingDraw) ? g.pendingDraw : 0;
     this.btns.forEach(b => {
@@ -310,7 +316,7 @@ export class RenderMixin {
     const [cx, cy] = oppPos[p];
     const x1 = cx - PANEL_W / 2, y1 = cy - PANEL_H / 2, x2 = cx + PANEL_W / 2, y2 = cy + PANEL_H / 2;
 
-    if (active) rrect(ctx, x1 - 6, y1 - 6, x2 + 6, y2 + 6, 14, blend(isEasy ? DRAGON_GOLD : T.GOLD, T.INK, 0.45), null);
+    if (active) this.drawTurnGlow(p, x1, y1, x2, y2, performance.now());
     rrect(ctx, x1, y1, x2, y2, 11, T.WOOD, active ? (isEasy ? DRAGON_GOLD : T.GOLD) : T.GOLD_DARK, active ? 2.5 : 1.5);
 
     const nameText = g.nameOf(p);
@@ -397,26 +403,24 @@ export class RenderMixin {
       return;
     }
     if (this.modal === "online" || this.modal === "lobby" || this.modal === "netinfo") {   // 多人連線：整頁場景
-      (this.modal === "online" ? drawOnlineMenu : this.modal === "lobby" ? drawLobby : drawNetInfo)(ctx, this, now);
+      if (this.modal === "lobby" && this.boardOpen) { this.drawBoard(); this.ovBtns.forEach((b) => this.drawButton(b)); }
+      else (this.modal === "online" ? drawOnlineMenu : this.modal === "lobby" ? drawLobby : drawNetInfo)(ctx, this, now);
       this.ovBtns.forEach(b => this.drawButton(b));
       return;
     }
     ctx.fillStyle = "rgba(8, 7, 6, 0.74)";
     ctx.fillRect(0, 0, W, H);
 
+    if (this.modal === "result") { if (!this.drawFinale(now)) { this.renderResult(now); this.ovBtns.forEach((b) => this.drawButton(b)); } return; }
+    if (this.modal === "confirmQuit" && this.quitFrom === "result") this.renderResult(now);
+
     let mw = 560, mh = 520, title = "", border = T.GOLD;
-    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v4.5.0"; }
+    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v4.7.0"; }
     else if (this.modal === "notice") { mw = 500; mh = 270; title = "多人連線"; }
-    else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "返回主選單"; border = T.SHU; }
+    else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "回到主畫面"; border = T.SHU; }
     else if (this.modal === "color") { mw = 600; mh = 300; title = "選擇下一個顏色"; }
     else if (this.modal === "swap") { mw = 640; mh = 300; title = "7 換牌：和誰交換手牌？"; }
     else if (this.modal === "settings") { mw = 660; mh = 540; title = "設定"; }
-    else if (this.modal === "result") {
-      const mv = this.matchResultView(), sv = this.seriesResultView();
-      if (mv) { mw = 780; mh = 570; border = (mv.over ? mv.champion === 0 : this.game.winner === 0) ? T.GOLD : T.MUTED; }
-      else if (sv) { mw = 780; mh = 570; border = (sv.over ? sv.champion === 0 : this.game.winner === 0) ? T.GOLD : T.MUTED; }
-      else { mw = 700; mh = this.online ? 500 : 430; border = this.game.winner === 0 ? T.GOLD : T.MUTED; }
-    }
     else if (this.modal === "difficulty") { mw = 820; mh = this.difficultyGeom().mh; title = "選擇難度"; }
     else if (this.modal === "stats") { mw = 660; mh = 660; title = "戰績"; }
 
@@ -432,12 +436,12 @@ export class RenderMixin {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x1 + 42, y1 + 78); ctx.lineTo(x2 - 42, y1 + 78); ctx.stroke();
       const logs = [
-        "◆ 主畫面全新設計：新背景、名片、成就與收藏入口",
-        "◆ 成就獨立成頁：分四類、有進度條，增加到 45 個",
-        "◆ 收藏獨立成頁：新增頭像框、牌背、主題、稱號、語錄",
-        "◆ 頭像增加到 20 款，個人檔案版面重排",
-        "◆ 對局中顯示頭像框；主題改在收藏裡更換",
-        "◆ 進多人房間前提醒取名，手機按鈕遠離圓角"
+        "◆ 最後一擊慢動作、個人數據圖表、整頁結算",
+        "◆ 傳說主題：櫻吹雪（25 個成就）、金龍御殿（30 個成就）",
+        "◆ 點對手可丟花、番茄、茶（設定裡可關閉）",
+        "◆ 多人房間排行榜：場數、勝場、得分",
+        "◆ 連線訊號顯示、斷線通知，重連時間拉長",
+        "◆ 「輪到你了」大提示可開關：單人預設關、多人開"
       ];
       logs.forEach((line, i) => {
         text2(ctx, x1 + 46, y1 + 118 + i * 37, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
@@ -448,8 +452,8 @@ export class RenderMixin {
       text2(ctx, W / 2, y1 + 158, "敬請期待後續版本更新！", 16, T.MUTED, null, "center", UI_FONT, "normal");
     } else if (this.modal === "confirmQuit") {
       const tutQ = this.game && this.game.difficulty === "tutorial";
-      text2(ctx, W / 2, y1 + 116, tutQ ? "確定要離開教學嗎？" : "確定要返回主選單嗎？", 24, T.PAPER, null);
-      text2(ctx, W / 2, y1 + 158, tutQ ? "隨時都能從「模式選擇」重新進入教學" : (this.match ? "整場累計賽的分數將不會保留！" : "目前的對局進度將不會存檔！"), 18, tutQ ? T.MUTED : "#f4acb7", null, "center", UI_FONT, "normal");
+      text2(ctx, W / 2, y1 + 116, tutQ ? "確定要離開教學嗎？" : "確定要回到主畫面嗎？", 24, T.PAPER, null);
+      text2(ctx, W / 2, y1 + 158, tutQ ? "隨時都能從「模式選擇」重新進入教學" : (this.online ? "離開房間後，你的位置會由電腦接手" : this.match ? "整場累計賽的分數將不會保留！" : "目前的對局進度將不會存檔！"), 18, tutQ ? T.MUTED : "#f4acb7", null, "center", UI_FONT, "normal");
     } else if (this.modal === "color") {
       const xs = [W / 2 - 210, W / 2 - 70, W / 2 + 70, W / 2 + 210];
       ["red", "yellow", "green", "blue"].forEach((c, i) => text2(ctx, xs[i], H / 2 + 58, ZH_COLOR[c], 18, T.PAPER, null));
@@ -459,53 +463,8 @@ export class RenderMixin {
       if (this.advOpen) text2(ctx, W / 2, this.difficultyGeom().y1 + 380, "累計賽目標分數（累計到目標分數才結束）", 18, T.MUTED, null, "center", UI_FONT, "normal");
     } else if (this.modal === "stats") {
       this.drawStats(x1, y1, x2);
-    } else if (this.modal === "result" && this.matchResultView()) {
-      this.drawMatchResult(now, x1, y1, x2, y2);
-    } else if (this.modal === "result" && this.seriesResultView()) {
-      this.drawSeriesResult(now, x1, y1, x2, y2);
-    } else if (this.modal === "result") {
-      const tut = this.game.difficulty === "tutorial";
-      const won = this.game.winner === 0 || tut;
-      const sub = tut ? "你已經學會基本規則，去挑戰電腦吧！" : won ? "恭喜！你最先把手牌出完了" : `${this.game.nameOf(this.game.winner)} 先出完了手牌，再接再厲！`;
-      const diffFull = DIFF_FULL[this.game.difficulty] || "普通模式";
-      text2(ctx, W / 2, y1 + 96, (this.online ? `房間 ${this.roomCode}` : `本局難度：${diffFull}`), 20, this.game.difficulty === "easy" ? DRAGON_GOLD : T.GOLD, null);
-      text2(ctx, W / 2, y1 + 278, sub, 22, won ? T.PAPER : T.MUTED, null, "center", UI_FONT, "normal");
-      const st = STATS.rounds[this.game.difficulty];
-      if (!tut && !this.online && st) text2(ctx, W / 2, y1 + 308, `戰績・${DIFF_LABEL[this.game.difficulty]} ${st.w} 勝 / ${st.g} 局（${statsRate(st)}%）・目前連勝 ${STATS.streak}`, 15, T.MUTED, null, "center", UI_FONT, "normal");
-
-      if ((won || this.online) && this.parts.length < 100 && Math.random() < (won ? 0.4 : 0.15)) this.spawnConfetti(false);
-      this.parts = this.parts.filter(p => {
-        p.vx *= 0.985; p.vy = Math.min(p.vy + 0.35, 4.2); p.ph += 0.2;
-        p.x += p.vx + Math.sin(p.ph) * 0.8; p.y += p.vy;
-        if (p.y > H + 20) return false;
-        ctx.fillStyle = p.col;
-        ctx.beginPath(); ctx.ellipse(p.x, p.y, p.s * 0.6, p.s * 0.35, p.ph, 0, Math.PI * 2); ctx.fill();
-        return true;
-      });
-
-      const t = (now - this.vicT0) / 1000;
-      if (won) {                                         // 勝利光芒
-        ctx.save(); ctx.beginPath(); ctx.rect(x1, y1, x2 - x1, y2 - y1); ctx.clip();
-        ctx.translate(W / 2, 315); ctx.rotate(t * 0.25);
-        for (let i = 0; i < 14; i++) {
-          ctx.rotate((Math.PI * 2) / 14);
-          ctx.fillStyle = `rgba(244,211,94,${0.11 * Math.min(t, 1)})`;
-          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-28, -320); ctx.lineTo(28, -320); ctx.closePath(); ctx.fill();
-        }
-        ctx.restore();
-      }
-      if (this.online) {
-        drawRanking(ctx, this.game, y1 + 312);   // 多人：四家名次
-        const so = STATS.rounds.online;
-        text2(ctx, W / 2, y1 + 385, `戰績・多人 ${so.w} 勝 / ${so.g} 局（${statsRate(so)}%）・目前連勝 ${STATS.streak}`, 15, T.MUTED, null, "center", UI_FONT, "normal");
-      }
-      const s = Math.max(easeOutBack(Math.min(t / 0.9, 1)), 0.05);
-      if (tut) text2(ctx, W / 2, 315, "教學完成", 88 * s, T.GOLD, "#3a2a08", "center", TITLE_FONT);
-      else if (won) text2(ctx, W / 2, 315, "勝利", 126 * s, T.GOLD, "#3a2a08", "center", TITLE_FONT);
-      else text2(ctx, W / 2, 315, "惜敗", 126 * s, T.MUTED, T.INK, "center", TITLE_FONT);
     }
 
     this.ovBtns.forEach(b => this.drawButton(b));
-    if (this.modal === "result") this.drawRoundUnlocks(y1);
   }
 }

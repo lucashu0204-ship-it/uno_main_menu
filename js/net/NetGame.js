@@ -20,6 +20,7 @@ export class NetGame extends UNOGame {
       const j = idxOf(l);
       if (j < 0) return [];
       if (l === 0) return this.keepOrder(s.hand.map((c) => new Card(c.color, c.value)), prevKeys);
+      if (s.reveal) return s.reveal[j].map((c) => new Card(c.color, c.value));      // 結算攤牌
       return Array.from({ length: s.counts[j] }, () => new Card('black', 'Wild'));
     });
     this.names = [0, 1, 2, 3].map((l) => (idxOf(l) < 0 ? '' : s.names[idxOf(l)]));

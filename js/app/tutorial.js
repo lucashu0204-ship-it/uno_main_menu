@@ -1,4 +1,5 @@
 // 新手教學：4 頁規則說明 + 教學局中的教練提示
+import { drawLegendFx } from '../render/legend.js';
 import { sfx } from '../audio/sfx.js';
 import { H, TITLE_FONT, UI_FONT, ZH_COLOR } from '../config/constants.js';
 import { EDGE, W } from '../config/layout.js';
@@ -41,6 +42,7 @@ export class TutorialMixin {
 
   renderTutorial(now) {
     drawTable(ctx);
+    drawLegendFx(ctx, performance.now());
     ctx.fillStyle = 'rgba(8,7,6,0.62)'; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
     ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();

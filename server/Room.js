@@ -28,6 +28,7 @@ export class Room {
     this.seq = 0; this.lastSeen = null; this.evId = 0; this.ev = null;
     this.turn = null; this.turnTimer = null; this.timeouts = [0, 0, 0, 0];
     this.series = null; this.round = null; this.nextAt = 0; this.nextTimer = null; this.idleTimer = null; this.emptyTimer = null;
+    this.board = new Map(); this.threwAt = [];        // 房間排行榜（房間關閉就清空）
   }
 
   get turnLimit() { return this.settings.turnLimit; }
@@ -152,6 +153,14 @@ export class Room {
     if (g._settled) return;
     g._settled = true;
     this.round = scoreRound(g);
+    this.seats.forEach((s, i) => {
+      if (!s) return;
+      const key = s.bot ? `bot:${s.name}` : s.token;
+      const e = this.board.get(key) || { name: s.name, bot: !!s.bot, games: 0, wins: 0, points: 0 };
+      e.games++;
+      if (i === g.winner) { e.wins++; e.points += this.round.points; }
+      this.board.set(key, e);
+    });
     const sr = this.series;
     if (sr) {
       sr.played++; sr.wins[g.winner]++; sr.points[g.winner] += this.round.points;
@@ -294,6 +303,18 @@ export class Room {
     });
   }
 
+  boardFor(token) {
+    return [...this.board].map(([key, e]) => ({ ...e, me: key === token })).sort((a, b) => b.wins - a.wins || b.points - a.points).slice(0, 8);
+  }
+
+  throwItem(clientId, to, item) {
+    const from = this.seatOf(clientId);
+    if (from < 0 || !this.game || this.game.gameOver || !Number.isInteger(to) || to === from || !this.seats[to]) return;
+    if (!['flower', 'tomato', 'tea'].includes(item) || Date.now() - (this.threwAt[from] || 0) < 2500) return;
+    this.threwAt[from] = Date.now();
+    this.seats.forEach((s) => s?.clientId && this.send(s.clientId, { t: 'throw', from, to, item }));
+  }
+
   emote(clientId, id) {
     const seat = this.seatOf(clientId);
     if (seat >= 0) this.seats.forEach((s) => s?.clientId && this.send(s.clientId, { t: 'emote', seat, id: String(id).slice(0, 16) }));
@@ -378,7 +399,7 @@ export class Room {
   broadcastLobby() {
     const seats = this.seats.concat(Array(Math.max(0, 4 - this.seats.length)).fill(null));
     const players = seats.map((s, seat) => s && { seat, name: s.name, host: !!s.clientId && s.clientId === this.hostId, away: !!s.away, title: s.title || '', avatar: s.avatar || '', frame: s.frame || '' });
-    seats.forEach((s, seat) => s?.clientId && this.send(s.clientId, { t: 'lobby', code: this.code, players, you: seat, settings: { ...this.settings } }));
+    seats.forEach((s, seat) => s?.clientId && this.send(s.clientId, { t: 'lobby', board: this.boardFor(s.token), code: this.code, players, you: seat, settings: { ...this.settings } }));
   }
   broadcastState() {
     const g = this.game;
@@ -389,7 +410,7 @@ export class Room {
     const nextMs = this.nextAt ? Math.max(0, this.nextAt - Date.now()) : null;
     const away = this.seats.map((s) => !!(s && s.away));
     this.seats.forEach((s, seat) => s?.clientId && this.send(s.clientId,
-      { t: 'state', ...snapshotFor(g, seat), seq: this.seq, ev: this.ev, turnMs, unoLeft, series: sr, round: g.gameOver ? this.round : null, nextMs, away, isHost: s.clientId === this.hostId, titles: this.seats.map((x) => (x && !x.bot && x.title) || ''), avatars: this.seats.map((x) => (x && !x.bot && x.avatar) || ''), frames: this.seats.map((x) => (x && !x.bot && x.frame) || '') }));
+      { t: 'state', ...snapshotFor(g, seat), board: g.gameOver ? this.boardFor(s.token) : undefined, seq: this.seq, ev: this.ev, turnMs, unoLeft, series: sr, round: g.gameOver ? this.round : null, nextMs, away, isHost: s.clientId === this.hostId, titles: this.seats.map((x) => (x && !x.bot && x.title) || ''), avatars: this.seats.map((x) => (x && !x.bot && x.avatar) || ''), frames: this.seats.map((x) => (x && !x.bot && x.frame) || '') }));
   }
   err(clientId, msg) { this.send(clientId, { t: 'error', msg }); }
   later(ms, fn) { const h = setTimeout(() => { this.timers.delete(h); fn(); }, ms); this.timers.add(h); return h; }

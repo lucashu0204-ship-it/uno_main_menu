@@ -1,7 +1,7 @@
 // 畫面與彈窗：主選單、模式/難度選擇、設定、結算
 import { btnGeom } from '../render/buttons.js';
 import { TutorialGame } from '../game/TutorialGame.js';
-import { A, setBigHand, setColorblind } from '../config/access.js';
+import { A, setBigHand, setColorblind, setFlag } from '../config/access.js';
 import { sfx } from '../audio/sfx.js';
 import { COLOR_HEX, DRAGON_GOLD, H } from '../config/constants.js';
 import { EDGE, W } from '../config/layout.js';
@@ -23,7 +23,7 @@ export class ScreensMixin {
       item("col", rx + 85, 448, 160, 170, "收藏", click(() => this.showPage("col"))),
       item("set", rx, 598, 330, 90, "設定", click(() => this.openSettings())),
       { cx: side + 160, cy: 56, w: 320, h: 76, text: "", id: "profile", style: "ghost", px: 21, disabled: false, cmd: click(() => this.openProfile()) },
-      { cx: W / 2, cy: 674, w: 270, h: 48, compact: true, text: "v4.5.0・版本公告", style: "ghost", px: 22, disabled: false, cmd: click(() => this.openChangelog()) },
+      { cx: W / 2, cy: 674, w: 270, h: 48, compact: true, text: "v4.7.0・版本公告", style: "ghost", px: 22, disabled: false, cmd: click(() => this.openChangelog()) },
       { cx: W - side - 80, cy: 52, w: 160, h: 64, compact: true, text: "全螢幕", icon: "full", style: "ghost", px: 22, disabled: !canFullscreen(), cmd: click(() => toggleFullscreen()) }
     ];
   }
@@ -124,7 +124,7 @@ export class ScreensMixin {
   }
 
   onRequestMainMenu() {
-    if (this.screen === "game" && this.game && !this.game.gameOver) this.openConfirmQuit();
+    if (this.screen === "game" && this.game && (this.online || !this.game.gameOver)) this.openConfirmQuit();
     else this.showMainMenu();
   }
 
@@ -149,14 +149,27 @@ export class ScreensMixin {
     ];
   }
 
-  openConfirmQuit() {
+  // leave：確定後要做的事；不給就是回主畫面
+  openConfirmQuit(leave) {
+    if (this.modal !== "confirmQuit") this.quitFrom = this.modal;
     this.modal = "confirmQuit"; this.lockInput(200);
     this.clearTurnTimer();
+    const back = () => {
+      const from = this.quitFrom;
+      this.modal = null;
+      if (from === "result") { this.modal = "result"; this.buildResultBtns(); }
+      else if (from === "lobby") this.showLobby();
+      else this.resumeTurnTimer();
+      this.lockInput(200);
+    };
     this.ovBtns = [
-      { cx: W / 2 - 125, cy: H / 2 + 92, w: 210, h: 54, text: "繼續對戰", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } },
-      { cx: W / 2 + 125, cy: H / 2 + 92, w: 210, h: 54, text: "確定返回", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); if (this.game && this.game.difficulty === "tutorial") this.showModeSelect(); else this.showMainMenu(); } }
+      { cx: W / 2 - 125, cy: H / 2 + 92, w: 210, h: 54, text: "取消", style: "ghost", px: 20, cmd: () => { sfx.play("click"); back(); } },
+      { cx: W / 2 + 125, cy: H / 2 + 92, w: 210, h: 54, text: "確定返回", style: "solid", color: T.SHU, px: 20, cmd: () => { sfx.play("click"); if (leave) leave(); else if (this.game && this.game.difficulty === "tutorial") this.showModeSelect(); else this.showMainMenu(); } }
     ];
   }
+
+  // 多人：任何回主畫面 / 離開房間都先問一次；單機直接執行
+  askLeave(leave) { if (this.online) this.openConfirmQuit(leave); else leave(); }
 
   openSettings() {
     this.modal = "settings"; this.lockInput(200); this.clearTurnTimer();
@@ -177,8 +190,9 @@ export class ScreensMixin {
       { cx: cx + 50, cy: y1 + 388, w: 64, h: 56, text: "－", style: "ghost", px: 22, id: "sfx-", cmd: () => { sfx.volume = Math.max(0, sfx.volume - 2); again(); } },
       { cx: cx + 240, cy: y1 + 388, w: 64, h: 56, text: "＋", style: "ghost", px: 22, id: "sfx+", cmd: () => { sfx.volume = Math.min(20, sfx.volume + 2); again(); } }
     ] : [
-      ...[["正常", false], ["大", true]].map(([label, big], i) => ({ cx: cx - 40 + i * 190, cy: y1 + 204, w: 170, h: 56, text: label, ...on(A.bigHand === big), px: 22, id: big ? "hand-big" : "hand-normal", cmd: () => { setBigHand(big); again(); } })),
-      { cx: cx - 40, cy: y1 + 296, w: 170, h: 56, text: A.colorblind ? "開" : "關", ...on(A.colorblind), px: 22, id: "colorblind", cmd: () => { setColorblind(!A.colorblind); again(); } }
+      ...[["正常", false], ["大", true]].map(([label, big], i) => ({ cx: cx - 40 + i * 190, cy: y1 + 184, w: 170, h: 56, text: label, ...on(A.bigHand === big), px: 22, id: big ? "hand-big" : "hand-normal", cmd: () => { setBigHand(big); again(); } })),
+      { cx: cx - 40, cy: y1 + 256, w: 170, h: 56, text: A.colorblind ? "開" : "關", ...on(A.colorblind), px: 22, id: "colorblind", cmd: () => { setColorblind(!A.colorblind); again(); } },
+      ...[["bannerSolo", "單人", -40, 328], ["bannerMulti", "多人", 150, 328], ["fx", "", -40, 400]].map(([key, name, dx, dy]) => ({ cx: cx + dx, cy: y1 + dy, w: 170, h: 56, text: `${name}${name ? "：" : ""}${A[key] ? "開" : "關"}`, ...on(A[key]), px: 22, id: key, cmd: () => { setFlag(key, !A[key]); again(); } }))
     ];
     this.ovBtns = [...tabs, ...rows,
       { cx, cy: y1 + 480, w: 220, h: 58, text: "確定", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } }];
@@ -200,18 +214,20 @@ export class ScreensMixin {
     const sv = this.seriesResultView();
     if (sv) {                                           // 多人連續對戰：場間只能離開（會自動開下一場），整場結束才能回房間
       this.ovBtns = sv.over ? [
-        { cx: W / 2 - 135, cy: H / 2 + 233, w: 230, h: 60, text: "回到房間", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.onlineBackToLobby(); } },
-        { cx: W / 2 + 135, cy: H / 2 + 233, w: 230, h: 60, text: "回主畫面", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+        { cx: W / 2 - 135, cy: 664, w: 230, h: 60, text: "回到房間", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.onlineBackToLobby(); } },
+        { cx: W / 2 + 135, cy: 664, w: 230, h: 60, text: "回主畫面", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.askLeave(() => this.showMainMenu()); } }
       ] : [
-        ...(this.game.isHost ? [{ cx: W / 2 - 145, cy: H / 2 + 233, w: 260, h: 60, text: "馬上開始下一場", style: "solid", color: "#2b6e58", px: 21, cmd: () => { sfx.play("click"); if (this.net) this.net.send({ t: "next" }); } }] : []),
-        { cx: this.game.isHost ? W / 2 + 145 : W / 2, cy: H / 2 + 233, w: 240, h: 60, text: "離開房間", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+        ...(this.game.isHost ? [{ cx: W / 2 - 145, cy: 664, w: 260, h: 60, text: "馬上開始下一場", style: "solid", color: "#2b6e58", px: 21, cmd: () => { sfx.play("click"); if (this.net) this.net.send({ t: "next" }); } }] : []),
+        { cx: this.game.isHost ? W / 2 + 145 : W / 2, cy: 664, w: 240, h: 60, text: "離開房間", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.askLeave(() => this.showMainMenu()); } }
       ];
       return;
     }
-    if (this.online) {
+    if (this.boardOpen) { this.ovBtns = [this.closeBoardBtn()]; return; }
+    if (this.online && this.game && !(this.game.series && !this.game.series.over)) {
       this.ovBtns = [
-        { cx: W / 2 - 135, cy: H / 2 + 178, w: 230, h: 60, text: "回到房間", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.onlineBackToLobby(); } },
-        { cx: W / 2 + 135, cy: H / 2 + 178, w: 230, h: 60, text: "回主畫面", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+        { cx: W / 2 + 400, cy: 664, w: 190, h: 60, text: "排行榜", style: "ghost", px: 22, cmd: () => this.openBoard() },
+        { cx: W / 2 - 135, cy: 664, w: 230, h: 60, text: "回到房間", style: "solid", color: T.SHU, px: 22, cmd: () => { sfx.play("click"); this.onlineBackToLobby(); } },
+        { cx: W / 2 + 135, cy: 664, w: 230, h: 60, text: "回主畫面", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.askLeave(() => this.showMainMenu()); } }
       ];
       return;
     }
@@ -220,14 +236,14 @@ export class ScreensMixin {
     const mv = this.matchResultView();
     if (mv) {
       this.ovBtns = [
-        { cx: W / 2 - 135, cy: H / 2 + 233, w: 230, h: 60, text: mv.over ? "再來一場" : "下一局", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); if (mv.over) this.startNewGame(diff); else this.startNextRound(); } },
-        { cx: W / 2 + 135, cy: H / 2 + 233, w: 230, h: 60, text: "回主選單", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+        { cx: W / 2 - 135, cy: 664, w: 230, h: 60, text: mv.over ? "再來一場" : "下一局", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); if (mv.over) this.startNewGame(diff); else this.startNextRound(); } },
+        { cx: W / 2 + 135, cy: 664, w: 230, h: 60, text: "回主選單", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.askLeave(() => this.showMainMenu()); } }
       ];
       return;
     }
     this.ovBtns = [
-      { cx: W / 2 - 135, cy: H / 2 + 152, w: 230, h: 60, text: tut ? "再練一局" : "再來一局", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.startNewGame(diff); } },
-      { cx: W / 2 + 135, cy: H / 2 + 152, w: 230, h: 60, text: tut ? "完成教學" : "回主選單", style: "ghost", px: 22, cmd: () => { sfx.play("click"); if (tut) this.showModeSelect(); else this.showMainMenu(); } }
+      { cx: W / 2 - 135, cy: 664, w: 230, h: 60, text: tut ? "再練一局" : "再來一局", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.startNewGame(diff); } },
+      { cx: W / 2 + 135, cy: 664, w: 230, h: 60, text: tut ? "完成教學" : "回主選單", style: "ghost", px: 22, cmd: () => { sfx.play("click"); if (tut) this.showModeSelect(); else this.showMainMenu(); } }
     ];
   }
 
@@ -241,6 +257,7 @@ export class ScreensMixin {
     sfx.play(won ? "win" : "error");
     this.modal = "result";
     this.vicT0 = performance.now();
+    this.startFinale();
     this.parts = [];
     if (won) for (let i = 0; i < 80; i++) this.spawnConfetti(true);
     else if (this.online) for (let i = 0; i < 25; i++) this.spawnConfetti(true);   // 多人：為贏家慶祝

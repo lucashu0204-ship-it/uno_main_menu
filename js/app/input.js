@@ -36,6 +36,8 @@ export class InputMixin {
     if (this.tapFx.length > 12) this.tapFx.shift();
 
     if (this.isPage() && this.startDrag(mx, my)) return;
+    if (this.modal === "result" && this.skipFinale()) { this.lockInput(200); return; }
+    if (this.handleThrowTap(mx, my)) return;
 
     const list = this.modal ? this.ovBtns : this.btns;
     let best = null, bestD = Infinity;             // 點擊範圍重疊時，選「離中心最近」的按鍵

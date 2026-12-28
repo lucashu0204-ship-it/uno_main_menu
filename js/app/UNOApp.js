@@ -3,6 +3,11 @@ import { applyMixins } from '../utils/mixin.js';
 
 import { ScreensMixin } from './screens.js';
 import { PagesMixin } from './pages.js';
+import { ResultMixin } from './result.js';
+import { TurnCueMixin } from './turnCue.js';
+import { SocialMixin } from './social.js';
+import { FinaleMixin } from './finale.js';
+import { ChartsMixin } from './charts.js';
 import { GameplayMixin } from './gameplay.js';
 import { EffectsMixin } from './effects.js';
 import { InputMixin } from './input.js';
@@ -50,7 +55,7 @@ export class UNOApp {
     this.emoteCdUntil = 0;
     this.initMatch();
     this.initCollection();
-    this.initNet();
+    this.initNet(); this.initSocial();
     this.soloRules = loadSoloRules();
     this.showMainMenu();
     this.openChangelog();
@@ -70,6 +75,7 @@ export class UNOApp {
     else if (this.screen === "game") this.setupGameButtons();
     else if (this.screen === "tutorial") this.buildTutorialButtons();
     else if (this.screen === "ach" || this.screen === "col") this.buildPageButtons();
+    else if (this.screen === "chart") this.buildChartButtons();
     if (this.modal === "changelog") this.openChangelog();
     else if (this.modal === "notice") this.openNotice();
     else if (this.modal === "confirmQuit") this.openConfirmQuit();
@@ -133,4 +139,4 @@ export class UNOApp {
   }
 }
 
-applyMixins(UNOApp, PagesMixin, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin, CollectionMixin, ProfileMixin);
+applyMixins(UNOApp, PagesMixin, ResultMixin, TurnCueMixin, SocialMixin, FinaleMixin, ChartsMixin, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin, CollectionMixin, ProfileMixin);

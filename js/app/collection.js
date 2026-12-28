@@ -1,4 +1,5 @@
 // 成就與收藏：事件追蹤、解鎖橫幅、戰績頁的「成就」「收藏」分頁
+import { addHistory } from '../config/history.js';
 import { sfx } from '../audio/sfx.js';
 import { ACHIEVEMENTS, BACKS, BONUS_EMOTES, BONUS_THEMES, TITLES } from '../config/achievements.js';
 import { EMOTES, H, TITLE_FONT, UI_FONT } from '../config/constants.js';
@@ -40,7 +41,7 @@ export class CollectionMixin {
   // 這一局的紀錄掛在 game 物件上（每一局都是新的）
   achFlags() {
     const g = this.game;
-    return g.ach || (g.ach = { drew: 0, hit4: 0, used7: false, taunted: false, maxHand: 0 });
+    return g.ach || (g.ach = { drew: 0, hit4: 0, used7: false, taunted: false, maxHand: 0, played: 0, colors: [0, 0, 0, 0, 0], t0: performance.now(), t1: 0 });
   }
 
   // 每個動作都會經過這裡（單機與多人共用）
@@ -53,6 +54,9 @@ export class CollectionMixin {
       if (act.pen && g.topCard() && g.topCard().value === "Wild+4") t.hit4++;
     }
     if (act.kind === "play" && act.player === 0 && act.card) {
+      t.played++;
+      const ci = ["red", "yellow", "green", "blue"].indexOf(act.card.color);
+      t.colors[act.card.isWild() || ci < 0 ? 4 : ci]++;
       if (act.swap) t.used7 = true;
       if (act.jump) noteJump();
       if ((act.card.value === "+2" || act.card.value === "Wild+4") && g.pendingDraw) noteStack(g.pendingDraw);
@@ -66,9 +70,11 @@ export class CollectionMixin {
     if (!g || g.difficulty === "tutorial" || g.achDone) return;
     g.achDone = true;
     const online = !!this.online, won = g.winner === 0, t = this.achFlags(), rules = g.rules || {};
+    t.t1 = performance.now();
     const std = RULE_LIST.every((r) => r.key === "fast" || ruleOn(rules, r.key) === (r.key === "stack"));
     const top = g.topCard();
     const points = !won ? 0 : online ? (g.round ? g.round.points : 0) : scoreRound(g).points;
+    addHistory({ w: won, d: online ? "online" : g.difficulty, dr: t.drew, c: t.colors, t: Date.now() });
     noteRound({ won, diff: online ? "online" : g.difficulty, std, used7: t.used7, hit4: t.hit4, drew: t.drew, maxHand: t.maxHand, finisher: won && top ? top.value : null, taunted: t.taunted, points });
     if (!online && this.match && this.match.over) noteMatch({ won: this.match.champion === 0, target: this.match.target, std });
     if (online && g.series && g.series.over && g.series.total > 1) noteMatch({ won: g.series.champion === 0, target: 0, std });
@@ -88,12 +94,6 @@ export class CollectionMixin {
     rrect(ctx, W / 2 - 200, y - 24, W / 2 + 200, y + 24, 22, T.WOOD, T.GOLD, 3);
     text2(ctx, W / 2, y, `成就解鎖：${b.name}`, 22, T.GOLD, null);
     ctx.restore();
-  }
-
-  drawRoundUnlocks(y1) {
-    if (!this.roundUnlocks.length) return;
-    const shown = this.roundUnlocks.slice(0, 4).join("、") + (this.roundUnlocks.length > 4 ? ` 等 ${this.roundUnlocks.length} 項` : "");
-    text2(ctx, W / 2, y1 - 22, `本局解鎖：${shown}`, 18, T.GOLD, T.INK, "center", UI_FONT);
   }
 
   async exportProgress() {

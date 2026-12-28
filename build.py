@@ -24,6 +24,18 @@ for p in order:
     parts.append(f"// ===== {p.relative_to(root).as_posix()} =====\n{code.strip()}")
 bundle = "(() => {\n" + "\n\n".join(parts) + "\n})();"
 
+# 模組併成一個作用域後，頂層撞名會讓整個單檔版載入失敗：打包時就擋下
+import shutil, subprocess, sys
+from collections import Counter
+names = Counter(re.findall(r"^(?:async )?(?:function\*? |class |const |let )(\w+)", bundle, flags=re.M))
+dup = [n for n, c in names.items() if c > 1]
+if dup:                               # 同名函式不會報錯，只會默默互相蓋掉
+    sys.exit(f"打包失敗，頂層名稱重複：{dup}")
+if shutil.which("node"):
+    check = subprocess.run(["node", "--check", "-"], input=bundle, capture_output=True, text=True, encoding="utf-8")
+    if check.returncode:
+        sys.exit("打包失敗，程式有語法錯誤或撞名：\n" + check.stderr)
+
 html = (root / "index.html").read_text(encoding="utf-8")
 css = (root / "css" / "style.css").read_text(encoding="utf-8")
 html = html.replace('<link rel="stylesheet" href="css/style.css">', "<style>\n" + css + "</style>")

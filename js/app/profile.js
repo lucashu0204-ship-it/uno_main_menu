@@ -38,7 +38,8 @@ export class ProfileMixin {
       ...AVATARS.map((a, i) => ({ cx: faceSlot(i)[0], cy: faceSlot(i)[1], w: 96, h: 96, style: "invisible", id: `face-${a.id}`, cmd: () => { sfx.play("click"); setProfileAvatar(a.id); again(); } })),
       { cx: W / 2 + 385, cy: 132, w: 170, h: 44, text: "不使用頭像", style: PROFILE.avatar ? "ghost" : "solid", color: "#2b6e58", px: 19, cmd: () => { sfx.play("click"); setProfileAvatar(""); again(); } },
       { cx: W / 2 - 335, cy: 368, w: 190, h: 52, text: "改名字", style: "ghost", px: 21, cmd: () => { sfx.play("click"); this.renameProfile(); } },
-      { cx: W / 2, cy: 646, w: 240, h: 56, text: "戰績", style: "solid", color: "#2b5b7e", px: 23, cmd: openTab("stats") },
+      { cx: W / 2 + 140, cy: 646, w: 240, h: 56, text: "數據圖表", style: "solid", color: "#2b6e58", px: 23, cmd: () => { sfx.play("click"); this.openCharts(); } },
+      { cx: W / 2 - 140, cy: 646, w: 240, h: 56, text: "戰績", style: "solid", color: "#2b5b7e", px: 23, cmd: openTab("stats") },
       { cx: W / 2 - 415, cy: 50, w: 140, h: 50, text: "返回", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); if (this.screen === "menu") this.buildMenuButtons(); } }
     ];
   }

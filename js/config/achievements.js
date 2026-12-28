@@ -69,7 +69,8 @@ export const BONUS_THEMES = [
   { id: "藍染", need: "all_win" },
   { id: "金屏", count: 12 },
   { id: "墨夜", need: "w50" },
-  { id: "櫻吹雪", count: 25 }
+  { id: "櫻吹雪", count: 25, legend: true },
+  { id: "金龍御殿", count: 30, legend: true }
 ];
 export const TITLES = [
   { id: "UNO 喊手", need: "uno_first" },

@@ -52,6 +52,8 @@ export function createHub(roomOpts = {}, { codeFn = null } = {}) {   // codeFnï¼
           case 'draw': room?.draw(id); break;
           case 'uno': room?.uno(id); break;
           case 'emote': room?.emote(id, m.id); break;
+          case 'throw': room?.throwItem(id, m.to, m.item); break;
+          case 'ping': send(id, { t: 'pong', at: Number(m.at) || 0 }); break;
           case 'back': room?.back(id); break;
           case 'settings': room?.setSettings(id, m); break;
           case 'kick': if (Number.isInteger(m.seat)) room?.kick(id, m.seat); break;

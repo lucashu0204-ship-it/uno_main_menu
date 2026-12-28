@@ -176,9 +176,9 @@ check(afterDrawPlays > 0 && serverWrong === 0, `理牌→抽牌→出牌：伺�
 check(sentPlays > 0 && mismatches === 0, `理牌後送出的出牌索引應對應同一張牌（出牌 ${sentPlays} 次，錯位 ${mismatches} 次）`);
 check(sawDeadline, '輪到自己時應顯示倒數');
 check(gmsgs.some((m) => m.t === 'state' && m.turnMs > 0), '朋友的狀態應含回合倒數');
-check(app.ovBtns.map((b) => b.text).join() === '回到房間,回主畫面', '結算應有「回到房間」與「回主畫面」：' + app.ovBtns.map((b) => b.text));
+check(app.ovBtns.map((b) => b.text).join() === '排行榜,回到房間,回主畫面', '結算應有「回到房間」與「回主畫面」：' + app.ovBtns.map((b) => b.text));
 // 回到房間 → 再開一局
-await click(545, 538);
+app.skipFinale(); await sleep(300); await click(545, 664);
 check(await until(() => app.modal === 'lobby' && app.screen === 'mode'), '房主應回到大廳');
 guest.send({ t: 'back' });
 check(await until(() => app.lobby && app.lobby.filter(Boolean).length === 2), '大廳只剩兩位真人（電腦已離座）');

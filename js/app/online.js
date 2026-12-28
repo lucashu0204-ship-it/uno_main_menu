@@ -19,7 +19,7 @@ import { BONUS_EMOTES } from '../config/achievements.js';
 import { PROFILE, setProfileName } from '../config/profile.js';
 
 const SESSION_KEY = 'uno_session';
-const RECONNECT_MAX = 14;                       // 約 45 秒內持續嘗試重連
+const RECONNECT_MAX = 32;                       // 約 2 分鐘內持續嘗試（切去回訊息再回來也接得上）
 
 export class OnlineMixin {
   initNet() {
@@ -115,10 +115,11 @@ export class OnlineMixin {
     const r = this.reconnect;
     if (!r || this.modal === 'online') return;
     const y = this.screen === 'game' ? 98 : 36;
-    rrect(ctx, W / 2 - 250, y - 20, W / 2 + 250, y + 20, 20, 'rgba(20,16,12,0.94)', T.SHU, 2);
+    rrect(ctx, W / 2 - 250, y - 20, W / 2 + 250, y + 62, 20, 'rgba(20,16,12,0.94)', T.SHU, 2);
     ctx.strokeStyle = T.GOLD; ctx.lineWidth = 3; ctx.beginPath();
     ctx.arc(W / 2 - 218, y, 9, now / 220, now / 220 + Math.PI * 1.4); ctx.stroke();
     text2(ctx, W / 2 + 12, y, `連線中斷，重新連線中…（第 ${Math.max(1, r.tries)} 次）`, 17, T.PAPER, null, 'center', UI_FONT, 'normal');
+    text2(ctx, W / 2, y + 36, '座位保留中，對局先由電腦代打', 17, T.GOLD, null, 'center', UI_FONT, 'normal');
   }
 
   leaveOnline() {
@@ -126,6 +127,7 @@ export class OnlineMixin {
     this.stopReconnect(); this.session = null; this.clearSession(); this.rulesOpen = false;
     this.net = null; this.online = false; this.lobby = null; this.roomCode = '';
     this.connecting = false; this.resultShown = false; this.autoSort = false; this.seatT = {}; this.toast = null;
+    this.resetNetHealth(); this.boardOpen = false; this.board = [];
     if (net) { net.send({ t: 'leave' }); net.close(); }
   }
 
@@ -200,9 +202,18 @@ export class OnlineMixin {
       case 'lobby':
         this.seatT = this.seatT || {};
         m.players.forEach((p, i) => { if (p && !(this.lobby && this.lobby[i] && this.lobby[i].name === p.name)) this.seatT[i] = performance.now(); });
-        this.lobby = m.players; this.roomCode = m.code; this.settings = m.settings || this.settings;
+        this.board = m.board || []; this.lobby = m.players; this.roomCode = m.code; this.settings = m.settings || this.settings;
         if (m.you != null) this.mySeat = m.you; if (this.screen !== 'game') this.showLobby(); break;
-      case 'state': this.onNetState(m); break;
+      case 'state': {
+        const before = this.game && this.game.away;
+        if (m.board) this.board = m.board;
+        if (!m.gameOver) this.boardOpen = false;
+        this.onNetState(m);
+        if (this.game) this.notePresence(before, this.game);
+        break;
+      }
+      case 'pong': this.onPong(m.at); break;
+      case 'throw': if (this.game && this.screen === 'game') this.addThrow(this.game.slotOf(m.from), this.game.slotOf(m.to), m.item); break;
       case 'kicked': this.leaveOnline(); this.showNetInfo('你已被房主移出房間'); break;
       case 'emote': {
         const e = EMOTES.find((x) => x.id === m.id) || BONUS_EMOTES.find((x) => x.id === m.id);
@@ -221,6 +232,7 @@ export class OnlineMixin {
   }
 
   showLobby() {
+    if (this.modal === 'confirmQuit') return;                       // 正在確認要不要離開：別蓋掉
     if (this.modal !== 'lobby') this.lockInput(200);                // 已在大廳時（人數更新）不要再鎖輸入
     this.modal = 'lobby';
     const lobby = this.lobby || [];
@@ -248,9 +260,11 @@ export class OnlineMixin {
       });
       this.ovBtns.push({ cx: W / 2 - 150, cy: by, w: 270, h: 60, text: '開始遊戲', style: 'solid', color: T.SHU, px: 26, disabled: !st.fillBots && humans < 2, hint: '至少需要 2 位玩家，或開啟「電腦補位」', cmd: () => { sfx.play('click'); if (this.net) this.net.send({ t: 'start' }); } });
     }
-    this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); } });
+    this.ovBtns.push({ cx: host ? W / 2 + 150 : W / 2, cy: by, w: 200, h: 52, text: '離開房間', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.askLeave(() => { this.leaveOnline(); this.netNotice = ''; this.modal = null; this.lockInput(200); }); } });
     this.ovBtns.push({ cx: W - 130 - EDGE, cy: 62, w: 196, h: 54, text: '進階選項', style: 'ghost', px: 20, cmd: () => { sfx.play('click'); this.rulesOpen = true; this.showLobby(); } });
+    this.ovBtns.push({ cx: 130 + EDGE, cy: 62, w: 196, h: 54, text: '排行榜', style: 'ghost', px: 20, cmd: () => this.openBoard() });
     if (this.rulesOpen) this.buildRuleBtns(host, st.rules || {});
+    if (this.boardOpen) this.ovBtns = [this.closeBoardBtn()];
   }
 
   // 複製：誠實回報結果；自動複製失敗時改開「可選取代碼」的視窗

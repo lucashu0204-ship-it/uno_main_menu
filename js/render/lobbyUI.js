@@ -179,20 +179,3 @@ export function drawNetInfo(ctx, app, now) {
   text2(ctx, W / 2, y1 + 68, '！', 44, T.PAPER, null, 'center', TITLE_FONT);
   text2(ctx, W / 2, y1 + 138, app.netNotice, 24, T.GOLD, null);
 }
-
-// 結算：依名次排列的四家排名（冠軍在前，其餘依剩牌數）
-export function drawRanking(ctx, g, y) {
-  const slots = [0, 1, 2, 3].filter((l) => !(g.absent && g.absent[l]));
-  const order = slots.sort((a, b) => (a === g.winner ? -1 : b === g.winner ? 1 : g.hands[a].length - g.hands[b].length));
-  const cw = 152, gap = 8, x0 = W / 2 - (order.length * cw + (order.length - 1) * gap) / 2, medal = ['#d4af37', '#b8bcc4', '#b87333', '#5a5348'];
-  order.forEach((p, rank) => {
-    const x = x0 + rank * (cw + gap), win = p === g.winner;
-    rrect(ctx, x, y, x + cw, y + 64, 10, win ? '#5a4210' : T.WOOD, win ? T.GOLD : T.GOLD_DARK, win ? 2.5 : 1.2);
-    const face = drawFramed(ctx, x + 32, y + 33, 18, drawFace(ctx, x + 32, y + 33, 18, g.avatars && g.avatars[p]), g.frames && g.frames[p]), tx = x + (face ? 58 : 14);
-    text2(ctx, tx, y + 23, String(g.nameOf(p) || '').slice(0, 5) + (p === 0 ? '（你）' : ''), 15, win ? T.GOLD : T.PAPER, null, 'left', UI_FONT, 'normal');
-    text2(ctx, tx, y + 46, win ? '冠軍' : `剩 ${g.hands[p].length} 張`, 14, win ? T.GOLD : T.MUTED, null, 'left', UI_FONT, 'normal');
-    ctx.fillStyle = medal[rank]; ctx.strokeStyle = T.INK; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(x + 9, y + 9, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    text2(ctx, x + 9, y + 10, String(rank + 1), 14, rank < 3 ? '#2a1a05' : T.PAPER, null);
-  });
-}

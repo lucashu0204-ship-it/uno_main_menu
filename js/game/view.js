@@ -22,6 +22,7 @@ export function snapshotFor(game, seat) {
     pendingSkip: game.pendingSkip,
     drawn: seat === game.currentPlayer && game.drawnCard ? pub(game.drawnCard) : null,
     gameOver: game.gameOver,
+    reveal: game.gameOver ? game.hands.map((h) => h.map(pub)) : undefined,   // 結束後才攤牌
     winner: game.winner,
   };
 }
