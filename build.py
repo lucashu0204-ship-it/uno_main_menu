@@ -36,12 +36,19 @@ if shutil.which("node"):
     if check.returncode:
         sys.exit("打包失敗，程式有語法錯誤或撞名：\n" + check.stderr)
 
+dragon = base64.b64encode((root / "assets" / "nailong.jpg").read_bytes()).decode("ascii")
+bundle = bundle.replace("'assets/nailong.jpg'", f"'data:image/jpeg;base64,{dragon}'")
+
+for kind in ("sakura", "ice", "dragon"):
+    scene = base64.b64encode((root / "assets" / f"bg-{kind}.jpg").read_bytes()).decode("ascii")
+    bundle = bundle.replace(f"'assets/bg-{kind}.jpg'", f"'data:image/jpeg;base64,{scene}'")
+
 html = (root / "index.html").read_text(encoding="utf-8")
 css = (root / "css" / "style.css").read_text(encoding="utf-8")
 html = html.replace('<link rel="stylesheet" href="css/style.css">', "<style>\n" + css + "</style>")
 html = html.replace('<script type="module" src="js/main.js"></script>', "<script>\n" + bundle + "\n</script>")
 # 單檔版也內嵌語音，維持 dist/uno.html 可獨立使用。
-for name in ("我是.mp3", "我才是.mp3", "菜就多練.mp3", "柳琪.mp3"):
+for name in ("我是.mp3", "我才是.mp3", "菜就多練.mp3", "柳琪.mp3", "總共八坪.mp3"):
     encoded = base64.b64encode((root / "audio" / name).read_bytes()).decode("ascii")
     html = html.replace(f"'audio/{name}'", f"'data:audio/mpeg;base64,{encoded}'")
 bg = base64.b64encode((root / "assets" / "menu-bg.jpg").read_bytes()).decode("ascii")

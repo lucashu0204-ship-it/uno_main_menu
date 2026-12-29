@@ -52,9 +52,11 @@ export const ACH_CATS = [{ name: "入門", mark: "茶", color: "#2b6e58" }, { na
 export const achValue = (a, values) => (a.stat ? values[a.stat] || 0 : 0);
 export const FRAMES = [
   { id: "bronze", name: "青銅", need: "first_win" }, { id: "silver", name: "白銀", need: "w10" }, { id: "gold", name: "黃金", need: "w50" },
-  { id: "sakura", name: "落櫻", need: "uno25" }, { id: "wave", name: "流水", need: "online5" }, { id: "flame", name: "烈焰", need: "streak10" }, { id: "royal", name: "紫雲", count: 30 }
+  { id: "sakura", name: "落櫻", need: "uno25" }, { id: "wave", name: "流水", need: "online5" }, { id: "flame", name: "烈焰", need: "streak10" }, { id: "royal", name: "紫雲", count: 30 },
+  { id: "hanami", name: "花舞", count: 26, legend: true }, { id: "frost", name: "霜晶", count: 29, legend: true }, { id: "dragonring", name: "龍環", count: 31, legend: true }
 ];
 export const frameId = (id) => (FRAMES.some((f) => f.id === id) ? id : "");
+export const SKINS = [{ id: "sakura", name: "櫻吹雪牌組", count: 32, legend: true }, { id: "ice", name: "玄冰牌組", count: 35, legend: true }];
 export const BACKS = [
   { id: "classic", name: "經典" },
   { id: "sakura", name: "櫻花", need: "first_win" },
@@ -70,7 +72,8 @@ export const BONUS_THEMES = [
   { id: "金屏", count: 12 },
   { id: "墨夜", need: "w50" },
   { id: "櫻吹雪", count: 25, legend: true },
-  { id: "金龍御殿", count: 30, legend: true }
+  { id: "金龍御殿", count: 30, legend: true },
+  { id: "玄冰雪境", count: 28, legend: true }
 ];
 export const TITLES = [
   { id: "UNO 喊手", need: "uno_first" },
@@ -85,13 +88,9 @@ export const TITLES = [
   { id: "牌聖", need: "hard30" },
   { id: "傳說雀士", count: 40 }
 ];
-export const BONUS_EMOTES = [
-  { id: "soeasy", stamp: "哼", text: "就這？", bg: "#3c234d", fg: "#f4d35e", need: "hard1" },
-  { id: "bow", stamp: "禮", text: "承讓承讓", bg: "#1d5240", fg: "#f3ead8", need: "match1" },
-  { id: "again", stamp: "戰", text: "再來啊", bg: "#9e2520", fg: "#f3ead8", need: "r10" },
-  { id: "tea", stamp: "茶", text: "喝口茶吧", bg: "#2f4a2a", fg: "#f3ead8", need: "w10" },
-  { id: "wow", stamp: "驚", text: "這也行？", bg: "#1f4a78", fg: "#f3ead8", need: "comeback" },
-  { id: "luck", stamp: "運", text: "運氣真好", bg: "#7a5a14", fg: "#fff0b8", need: "clean" },
-  { id: "wait", stamp: "慢", text: "等等我啊", bg: "#4a3a5e", fg: "#f3ead8", need: "jump10" },
-  { id: "gg", stamp: "服", text: "心服口服", bg: "#5a2a2a", fg: "#f4d35e", need: "streak5" }
+// 隱藏語錄：只能用兌換碼取得
+export const HIDDEN_EMOTES = [
+  { id: "trash", stamp: "廢", text: "你是廢物吧", bg: "#5a2a2a", fg: "#f4d35e", hidden: true },
+  { id: "rush", stamp: "衝", text: "咱們rush", bg: "#9e2520", fg: "#f3ead8", hidden: true },
+  { id: "eight", stamp: "坪", text: "總共八坪", bg: "#1f4a78", fg: "#f3ead8", hidden: true }
 ];

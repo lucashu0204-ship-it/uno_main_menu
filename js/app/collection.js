@@ -1,7 +1,7 @@
 // 成就與收藏：事件追蹤、解鎖橫幅、戰績頁的「成就」「收藏」分頁
 import { addHistory } from '../config/history.js';
 import { sfx } from '../audio/sfx.js';
-import { ACHIEVEMENTS, BACKS, BONUS_EMOTES, BONUS_THEMES, TITLES } from '../config/achievements.js';
+import { ACHIEVEMENTS, BACKS, BONUS_THEMES, HIDDEN_EMOTES, TITLES } from '../config/achievements.js';
 import { EMOTES, H, TITLE_FONT, UI_FONT } from '../config/constants.js';
 import { W } from '../config/layout.js';
 import { PROGRESS, checkStats, doneCount, equipped, exportCode, importCode, noteJump, noteMatch, noteRound, noteStack, rewardOpen, saveProgress, takeFresh } from '../config/progress.js';
@@ -25,12 +25,13 @@ export class CollectionMixin {
 
   applyEquipped() {
     const e = equipped();
-    BACK_STYLE.id = e.back;
+    BACK_STYLE.skin = e.skin;
+    BACK_STYLE.id = e.skin ? `skin:${e.skin}` : e.back;
     this.themeName = e.theme || savedBaseTheme();
     setTheme(this.themeName);
   }
 
-  myEmotes() { return [...EMOTES, ...BONUS_EMOTES.filter(rewardOpen)]; }
+  myEmotes() { return [...EMOTES, ...(PROGRESS.hidden ? HIDDEN_EMOTES : [])]; }
   myTitle() { return equipped().title; }
 
   // 把剛解鎖的排進橫幅

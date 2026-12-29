@@ -37,6 +37,7 @@ export class InputMixin {
 
     if (this.isPage() && this.startDrag(mx, my)) return;
     if (this.modal === "result" && this.skipFinale()) { this.lockInput(200); return; }
+    this.endIntro();                                        // 點一下收起入場特效（照常處理這次點擊）
     if (this.handleThrowTap(mx, my)) return;
 
     const list = this.modal ? this.ovBtns : this.btns;

@@ -32,6 +32,7 @@ export class EmotesMixin {
     else if (text === "我才是奶龍") sfx.playVoice("reply");
     else if (text === "菜就多練") sfx.playVoice("train", TRAIN_RATE[playerIdx] || 1, TRAIN_PAN[playerIdx] || 0);   // 和「我是／我才是」一樣每個人各喊一次：三個電腦錯開幾毫秒、音高略有不同，聽起來是一群人一起喊
     else if (text === "柳琪") sfx.playVoice("liuqi");
+    else if (text === "總共八坪") sfx.playVoice("eight");
     else sfx.play(isDragon ? "nailong" : "emote");
     this.emotes = this.emotes.filter(e => e.player !== playerIdx);
     this.emotes.push({
@@ -52,11 +53,13 @@ export class EmotesMixin {
     if (!g || g.gameOver) return;
 
     if (g.difficulty === "easy") {
+      // 奶龍模式：不管玩家說什麼都回「我是奶龍」；只有玩家說「我是奶龍」才回「我才是奶龍」
+      const reply = playerEmote.id === "nailong" ? "我才是奶龍" : "我是奶龍";
       [1, 2, 3].forEach(p => {
         if (Math.random() < 0.7) {
           const delay = 550 + Math.random() * 1100;
           setTimeout(() => {
-            if (this.game === g && !g.gameOver) this.sendEmote(p, NAILONG_OBJ, "我才是奶龍");
+            if (this.game === g && !g.gameOver) this.sendEmote(p, NAILONG_OBJ, reply);
           }, delay);
         }
       });

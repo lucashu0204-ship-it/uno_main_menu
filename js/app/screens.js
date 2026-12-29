@@ -1,4 +1,5 @@
 // 畫面與彈窗：主選單、模式/難度選擇、設定、結算
+import { STATS } from '../config/stats.js';
 import { btnGeom } from '../render/buttons.js';
 import { TutorialGame } from '../game/TutorialGame.js';
 import { A, setBigHand, setColorblind, setFlag } from '../config/access.js';
@@ -23,7 +24,7 @@ export class ScreensMixin {
       item("col", rx + 85, 448, 160, 170, "收藏", click(() => this.showPage("col"))),
       item("set", rx, 598, 330, 90, "設定", click(() => this.openSettings())),
       { cx: side + 160, cy: 56, w: 320, h: 76, text: "", id: "profile", style: "ghost", px: 21, disabled: false, cmd: click(() => this.openProfile()) },
-      { cx: W / 2, cy: 674, w: 270, h: 48, compact: true, text: "v4.7.0・版本公告", style: "ghost", px: 22, disabled: false, cmd: click(() => this.openChangelog()) },
+      { cx: W / 2, cy: 674, w: 270, h: 48, compact: true, text: "v4.9.0・版本公告", style: "ghost", px: 22, disabled: false, cmd: click(() => this.openChangelog()) },
       { cx: W - side - 80, cy: 52, w: 160, h: 64, compact: true, text: "全螢幕", icon: "full", style: "ghost", px: 22, disabled: !canFullscreen(), cmd: click(() => toggleFullscreen()) }
     ];
   }
@@ -39,11 +40,12 @@ export class ScreensMixin {
   }
 
   buildModeButtons() {
+    const card = (dx, text, sub, art, color, fn) => ({ cx: W / 2 + dx, cy: 390, w: 340, h: 440, text, sub, art, color, style: "invisible", disabled: false, cmd: () => { sfx.play("click"); fn(); } });
     this.btns = [
-      { cx: W / 2 - 330, cy: 365, w: 300, h: 250, text: "單機遊戲", sub: "選擇三檔難度\n奶龍 / 普通 / 困難", style: "card", color: T.SHU, px: 34, disabled: false, cmd: () => { sfx.play("click"); this.showDifficultySelect(); } },
-      { cx: W / 2, cy: 365, w: 300, h: 250, text: "多人連線", sub: "建立房間與好友對戰\n最多 4 人", style: "card", color: "#2b5b7e", px: 34, disabled: false, cmd: () => { sfx.play("click"); this.showOnlineMenu(); } },
-      { cx: W / 2 + 330, cy: 365, w: 300, h: 250, text: "新手教學", sub: "規則說明＋教學局\n隨時可離開", style: "card", color: "#2b6e58", px: 34, disabled: false, cmd: () => { sfx.play("click"); this.showTutorialIntro(); } },
-      { cx: W / 2, cy: 580, w: 240, h: 56, text: "返回主選單", style: "ghost", px: 20, disabled: false, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
+      card(-370, "單機遊戲", "和電腦對戰\n奶龍 / 普通 / 困難", "solo", "#7a3b36", () => this.showDifficultySelect()),
+      card(0, "多人連線", "建立房間找朋友\n最多 4 人", "multi", "#344e6b", () => this.showOnlineMenu()),
+      card(370, "新手教學", "規則說明＋教學局\n隨時可離開", "book", "#38584a", () => this.showTutorialIntro()),
+      { cx: 90 + EDGE * 2, cy: 46, w: 140, h: 54, compact: true, text: "返回", icon: "back", style: "ghost", px: 22, disabled: false, cmd: () => { sfx.play("click"); this.showMainMenu(); } }
     ];
   }
 
@@ -63,27 +65,25 @@ export class ScreensMixin {
     this.buildDifficultyBtns();
   }
 
-  difficultyGeom() {
-    const mh = this.advOpen ? 650 : 470, y1 = H / 2 - mh / 2;
-    return { mh, y1 };
-  }
-
   toggleAdvanced() { sfx.play("click"); this.advOpen = !this.advOpen; this.buildDifficultyBtns(); }
 
   buildDifficultyBtns() {
-    const { y1 } = this.difficultyGeom();
     const sel = this.matchTarget, open = !!this.advOpen;
     const nRules = ruleCount(this.soloRules);
     const bits = [sel ? `累計賽 ${sel} 分` : "", nRules ? `房規 ${nRules} 項` : ""].filter(Boolean).join("・");
     const summary = !open && bits ? `（${bits}）` : "";
+    const level = (dx, text, sub, art, color, stars, id) => {
+      const r = STATS.rounds[id];
+      return { cx: W / 2 + dx, cy: open ? 274 : 366, w: 340, h: open ? 300 : 470, text, sub, art, color, stars, record: r.g ? `戰績 ${r.w} 勝 / ${r.g} 局` : "尚未挑戰", style: "invisible", cmd: () => { sfx.play("click"); this.startNewGame(id); } };
+    };
     this.ovBtns = [
-      { cx: W / 2 - 250, cy: y1 + 184, w: 220, h: 200, text: "奶龍模式", sub: "超簡單爽局\n全員奶龍化", style: "card", color: DRAGON_GOLD, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("easy"); } },
-      { cx: W / 2, cy: y1 + 184, w: 220, h: 200, text: "普通模式", sub: "經典四人對戰\n原汁原味", style: "card", color: T.SHU, px: 26, cmd: () => { sfx.play("click"); this.startNewGame("normal"); } },
-      { cx: W / 2 + 250, cy: y1 + 184, w: 220, h: 200, text: "困難模式", sub: "高智商算牌＋狙擊\nAI 記牌・10 秒倒數", style: "card", color: "#2b5b7e", px: 26, cmd: () => { sfx.play("click"); this.startNewGame("hard"); } },
-      { cx: W / 2, cy: y1 + 328, w: 340, h: 44, text: `進階選項${summary}　${open ? "▲" : "▼"}`, style: open ? "solid" : "ghost", color: "#2b6e58", px: 17, cmd: () => this.toggleAdvanced() },
-      ...(open ? MATCH_TARGETS.map((t, i) => ({ cx: W / 2 - 255 + i * 170, cy: y1 + 430, w: 150, h: 50, text: t ? `${t} 分` : "單局", style: sel === t ? "solid" : "ghost", color: "#2b6e58", px: 20, cmd: () => this.setMatchTarget(t) })) : []),
-      ...(open ? [{ cx: W / 2, cy: y1 + 508, w: 340, h: 46, text: nRules ? `房規設定（已改 ${nRules} 項）` : "房規設定", style: nRules ? "solid" : "ghost", color: "#2b5b7e", px: 19, cmd: () => { sfx.play("click"); this.openSoloRules(); } }] : []),
-      { cx: W / 2, cy: y1 + (open ? 586 : 403), w: 180, h: 46, text: "返回", style: "ghost", px: 18, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
+      level(-370, "奶龍模式", "超簡單爽局\n全員奶龍化", "dragon", "#7d6630", 1, "easy"),
+      level(0, "普通模式", "經典四人對戰\n原汁原味", "normal", "#7a3b36", 2, "normal"),
+      level(370, "困難模式", "高智商算牌＋狙擊\nAI 記牌・10 秒倒數", "hard", "#344562", 3, "hard"),
+      { cx: W / 2, cy: open ? 456 : 660, w: 340, h: 50, text: `進階選項${summary}　${open ? "▲" : "▼"}`, style: open ? "solid" : "ghost", color: "#2b6e58", px: 17, cmd: () => this.toggleAdvanced() },
+      ...(open ? MATCH_TARGETS.map((t, i) => ({ cx: W / 2 - 255 + i * 170, cy: 554, w: 150, h: 50, text: t ? `${t} 分` : "單局", style: sel === t ? "solid" : "ghost", color: "#2b6e58", px: 20, cmd: () => this.setMatchTarget(t) })) : []),
+      ...(open ? [{ cx: W / 2, cy: 630, w: 340, h: 46, text: nRules ? `房規設定（已改 ${nRules} 項）` : "房規設定", style: nRules ? "solid" : "ghost", color: "#2b5b7e", px: 19, cmd: () => { sfx.play("click"); this.openSoloRules(); } }] : []),
+      { cx: 90 + EDGE * 2, cy: 46, w: 140, h: 54, compact: true, text: "返回", icon: "back", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); } }
     ];
   }
 
@@ -94,12 +94,13 @@ export class ScreensMixin {
     this.game = difficulty === "tutorial" ? new TutorialGame() : new UNOGame(4, difficulty, { rules: this.soloRules });
     this.game.start();
     this.tutPlays = 0;
+    if (difficulty !== "tutorial") this.startIntro(); else this.endIntro();
     this.screen = "game"; this.modal = null; this.busy = true;
     this.selectedIdx = null; this.anims = []; this.popups = []; this.parts = []; this.ovBtns = [];
     this.emoteMenuOpen = false; this.emotes = [];
     this.setupGameButtons();
     this.lockInput(240);
-    this.aiTimer = setTimeout(() => this.nextTurn(), 600);
+    this.aiTimer = setTimeout(() => this.nextTurn(), this.game.currentPlayer !== 0 && this.intro ? 2600 : 600);   // 電腦先手就等入場播完
   }
 
   setupGameButtons() {
@@ -131,7 +132,7 @@ export class ScreensMixin {
   openChangelog() {
     this.modal = "changelog";
     this.ovBtns = [
-      { cx: W / 2, cy: H / 2 + 172, w: 220, h: 54, text: "進入茶室", style: "solid", color: T.SHU, px: 22, cmd: () => {
+      { cx: W / 2, cy: H / 2 + 248, w: 220, h: 54, text: "進入茶室", style: "solid", color: T.SHU, px: 22, cmd: () => {
         sfx.play("click"); this.modal = null; this.busy = false; this.lockInput(240);
         if (this.screen === "menu") this.buildMenuButtons();
         else if (this.screen === "mode") this.buildModeButtons();
@@ -178,24 +179,24 @@ export class ScreensMixin {
 
   // 設定分成「聲音」和「畫面」兩頁，每一列是「名稱 ＋ 控制項」
   buildSettingsBtns() {
-    const cx = W / 2, y1 = H / 2 - 270, tab = this.settingsTab || "sound";
+    const cx = W / 2, y1 = H / 2 - 345, tab = this.settingsTab || "sound";
     const again = () => { sfx.play("click"); this.buildSettingsBtns(); };
     const on = (v) => ({ style: v ? "solid" : "ghost", color: v ? "#2b6e58" : T.WOOD });
-    const tabs = [["sound", "聲音"], ["view", "畫面"]].map(([id, label], i) => ({ cx: cx + (i ? 110 : -110), cy: y1 + 108, w: 200, h: 48, text: label, style: tab === id ? "solid" : "ghost", color: T.SHU, px: 22, cmd: () => { this.settingsTab = id; again(); } }));
+    const tabs = [["sound", "聲音"], ["view", "畫面"]].map(([id, label], i) => ({ cx: cx + (i ? 130 : -130), cy: y1 + 104, w: 240, h: 56, text: label, style: tab === id ? "solid" : "ghost", color: T.SHU, px: 22, cmd: () => { this.settingsTab = id; again(); } }));
     const rows = tab === "sound" ? [
-      { cx: cx - 80, cy: y1 + 204, w: 120, h: 56, text: sfx.bgmEnabled ? "開" : "關", ...on(sfx.bgmEnabled), px: 22, id: "bgm", cmd: () => { sfx.toggleBGM(); again(); } },
-      { cx: cx + 50, cy: y1 + 204, w: 64, h: 56, text: "－", style: "ghost", px: 22, id: "bgm-", cmd: () => { sfx.bgmVolume = Math.max(0, sfx.bgmVolume - 2); again(); } },
-      { cx: cx + 240, cy: y1 + 204, w: 64, h: 56, text: "＋", style: "ghost", px: 22, id: "bgm+", cmd: () => { sfx.bgmVolume = Math.min(20, sfx.bgmVolume + 2); if (!sfx.bgmEnabled && sfx.bgmVolume > 0) sfx.toggleBGM(); again(); } },
-      { cx: cx + 146, cy: y1 + 296, w: 310, h: 56, text: "選曲", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.previewScene = null; this.openTracks(); } },
-      { cx: cx + 50, cy: y1 + 388, w: 64, h: 56, text: "－", style: "ghost", px: 22, id: "sfx-", cmd: () => { sfx.volume = Math.max(0, sfx.volume - 2); again(); } },
-      { cx: cx + 240, cy: y1 + 388, w: 64, h: 56, text: "＋", style: "ghost", px: 22, id: "sfx+", cmd: () => { sfx.volume = Math.min(20, sfx.volume + 2); again(); } }
+      { cx: cx + 40, cy: y1 + 214, w: 120, h: 56, text: sfx.bgmEnabled ? "開" : "關", ...on(sfx.bgmEnabled), px: 22, id: "bgm", cmd: () => { sfx.toggleBGM(); again(); } },
+      { cx: cx + 160, cy: y1 + 214, w: 64, h: 56, text: "－", style: "ghost", px: 22, id: "bgm-", cmd: () => { sfx.bgmVolume = Math.max(0, sfx.bgmVolume - 2); again(); } },
+      { cx: cx + 390, cy: y1 + 214, w: 64, h: 56, text: "＋", style: "ghost", px: 22, id: "bgm+", cmd: () => { sfx.bgmVolume = Math.min(20, sfx.bgmVolume + 2); if (!sfx.bgmEnabled && sfx.bgmVolume > 0) sfx.toggleBGM(); again(); } },
+      { cx: cx + 260, cy: y1 + 324, w: 310, h: 56, text: "選曲", style: "ghost", px: 22, cmd: () => { sfx.play("click"); this.previewScene = null; this.openTracks(); } },
+      { cx: cx + 160, cy: y1 + 434, w: 64, h: 56, text: "－", style: "ghost", px: 22, id: "sfx-", cmd: () => { sfx.volume = Math.max(0, sfx.volume - 2); again(); } },
+      { cx: cx + 390, cy: y1 + 434, w: 64, h: 56, text: "＋", style: "ghost", px: 22, id: "sfx+", cmd: () => { sfx.volume = Math.min(20, sfx.volume + 2); again(); } }
     ] : [
-      ...[["正常", false], ["大", true]].map(([label, big], i) => ({ cx: cx - 40 + i * 190, cy: y1 + 184, w: 170, h: 56, text: label, ...on(A.bigHand === big), px: 22, id: big ? "hand-big" : "hand-normal", cmd: () => { setBigHand(big); again(); } })),
-      { cx: cx - 40, cy: y1 + 256, w: 170, h: 56, text: A.colorblind ? "開" : "關", ...on(A.colorblind), px: 22, id: "colorblind", cmd: () => { setColorblind(!A.colorblind); again(); } },
-      ...[["bannerSolo", "單人", -40, 328], ["bannerMulti", "多人", 150, 328], ["fx", "", -40, 400]].map(([key, name, dx, dy]) => ({ cx: cx + dx, cy: y1 + dy, w: 170, h: 56, text: `${name}${name ? "：" : ""}${A[key] ? "開" : "關"}`, ...on(A[key]), px: 22, id: key, cmd: () => { setFlag(key, !A[key]); again(); } }))
+      ...[["正常", false], ["大", true]].map(([label, big], i) => ({ cx: cx + 170 + i * 190, cy: y1 + 188, w: 170, h: 56, text: label, ...on(A.bigHand === big), px: 22, id: big ? "hand-big" : "hand-normal", cmd: () => { setBigHand(big); again(); } })),
+      { cx: cx + 260, cy: y1 + 274, w: 170, h: 56, text: A.colorblind ? "開" : "關", ...on(A.colorblind), px: 22, id: "colorblind", cmd: () => { setColorblind(!A.colorblind); again(); } },
+      ...[["bannerSolo", "單人", 170, 360], ["bannerMulti", "多人", 360, 360], ["fx", "", 260, 446]].map(([key, name, dx, dy]) => ({ cx: cx + dx, cy: y1 + dy, w: 170, h: 56, text: `${name}${name ? "：" : ""}${A[key] ? "開" : "關"}`, ...on(A[key]), px: 22, id: key, cmd: () => { setFlag(key, !A[key]); again(); } }))
     ];
     this.ovBtns = [...tabs, ...rows,
-      { cx, cy: y1 + 480, w: 220, h: 58, text: "確定", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } }];
+      { cx, cy: y1 + 622, w: 260, h: 62, text: "確定", style: "solid", color: T.SHU, px: 24, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); this.resumeTurnTimer(); } }];
   }
 
   askColor(idx) {

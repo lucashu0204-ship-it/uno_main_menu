@@ -1,4 +1,5 @@
 // 內建頭像：全部用畫布畫出來（不需要圖片檔）
+import { drawNailong } from './nailong.js';
 import { AVATARS } from '../config/profile.js';
 
 const TAU = Math.PI * 2;
@@ -29,11 +30,14 @@ const AVATAR_ART = {
 export function drawFace(ctx, x, y, r, id, ring = "#d4a82c") {
   const a = AVATARS.find((v) => v.id === id);
   if (!a) return false;
-  ctx.save();
-  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = a.bg; ctx.fill(); ctx.clip();
-  ctx.translate(x, y); ctx.scale(r / 70, r / 70);
-  AVATAR_ART[a.id](ctx, a.bg);
-  ctx.restore();
+  if (a.id === "nailong") drawNailong(ctx, x, y, r);
+  else {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fillStyle = a.bg; ctx.fill(); ctx.clip();
+    ctx.translate(x, y); ctx.scale(r / 70, r / 70);
+    AVATAR_ART[a.id](ctx, a.bg);
+    ctx.restore();
+  }
   ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.strokeStyle = ring; ctx.lineWidth = Math.max(1.5, r * 0.07); ctx.stroke(); ctx.restore();
   return true;
 }

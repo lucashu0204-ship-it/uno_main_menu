@@ -10,7 +10,7 @@ Object.assign(globalThis, { window: globalThis, document: { getElementById: () =
 const { Card } = await import('../js/game/Card.js');
 await import('../js/main.js');
 const P = await import('../js/config/progress.js');
-const { ACHIEVEMENTS, BACKS, TITLES, BONUS_EMOTES } = await import('../js/config/achievements.js');
+const { ACHIEVEMENTS, BACKS, TITLES } = await import('../js/config/achievements.js');
 const { BACK_STYLE } = await import('../js/render/cards.js');
 const app = globalThis.__uno;
 const tick = () => { const f = frame; frame = null; try { f && f(performance.now()); } catch (e) { errors.push(e); } };
@@ -25,7 +25,7 @@ const info = (o) => ({ won: true, diff: 'normal', std: true, used7: false, hit4:
 // ---- 資料完整性 ----
 const ids = new Set(ACHIEVEMENTS.map((a) => a.id));
 check(ids.size === ACHIEVEMENTS.length && ACHIEVEMENTS.length === 45, `45 個不重複的成就（${ACHIEVEMENTS.length}）`);
-check([...BACKS, ...TITLES, ...BONUS_EMOTES].every((r) => !r.need || ids.has(r.need)), '每個獎勵的條件都是存在的成就');
+check([...BACKS, ...TITLES].every((r) => !r.need || ids.has(r.need)), '每個獎勵的條件都是存在的成就');
 
 // ---- 舊戰績補發 ----
 check(['first_win', 'all_diff', 'r10', 'streak3'].every(has), '舊戰績可推算的成就應直接補發');
@@ -65,7 +65,7 @@ btn('成就').cmd(); await sleep(100);
 check(app.screen === 'ach' && btn('傳說'), '成就是獨立頁面');
 btn('傳說').cmd(); await sleep(60); check(app.achCat === 3, '切換分類');
 btn('返回').cmd(); await sleep(60); btn('收藏').cmd(); await sleep(100);
-check(app.screen === 'col' && app.btns.filter((b) => /^item-/.test(b.id || '')).length === 12, '收藏頁有 12 款牌背');
+check(app.screen === 'col' && app.btns.filter((b) => /^item-/.test(b.id || '')).length === 14, '牌背頁有 12 款牌背＋2 套傳說牌組');
 btn('item-sakura').cmd(); await sleep(60);
 check(BACK_STYLE.id === 'sakura' && JSON.parse(store.uno_ach_v1).equip.back === 'sakura', '裝備牌背並記住');
 btn('稱號').cmd(); await sleep(60); app.btns.find((b) => /^item-/.test(b.id || '') && b.id !== 'item-none' && !b.disabled).cmd();
@@ -83,7 +83,7 @@ check(app.scrollY > 0 && BACK_STYLE.id === before_, '滑動不會誤套用');
 app.resetScroll(); app.startDrag(first.cx, first.cy); app.endDrag(false);
 check(BACK_STYLE.id === 'classic', '輕點會套用');
 btn('返回').cmd();
-check(app.myEmotes().length === 11 + BONUS_EMOTES.filter(P.rewardOpen).length, `解鎖的語錄加進選單（11 + N，實際 ${app.myEmotes().length}）`);
+check(app.myEmotes().length === 11, '解鎖成就不再給語錄');
 
 // ---- 實際對局：喊 UNO、贏局、橫幅與結算 ----
 for (const k of Object.keys(P.PROGRESS.done)) delete P.PROGRESS.done[k];

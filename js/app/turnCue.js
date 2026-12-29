@@ -29,7 +29,7 @@ export class TurnCueMixin {
     if (this.cueGame !== g || this.cueMine !== mine) {     // 換手的瞬間
       this.cueGame = g; this.cueMine = mine; this.cueT0 = 0;
     }
-    if (!mine || this.modal) return;
+    if (!mine || this.modal || this.introOn(now)) return;
     if (!this.cueT0) {
       if (this.busy) return;                                // 等出牌動畫播完再喊
       this.cueT0 = now; sfx.play('turn');

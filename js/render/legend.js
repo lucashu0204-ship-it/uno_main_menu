@@ -103,9 +103,63 @@ function sakuraStorm(g, now) {
   bough(g, now, 1); bough(g, now, -1);
 }
 
+// ---- 玄冰雪境：極光、冰晶、繞桌碎冰、漫天飛雪 ----
+function snowflake(g, x, y, r, rot) {
+  g.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = rot + (i * Math.PI) / 3, c = Math.cos(a), s = Math.sin(a);
+    g.moveTo(x, y); g.lineTo(x + c * r, y + s * r);
+    for (const k of [-0.7, 0.7]) { g.moveTo(x + c * r * 0.55, y + s * r * 0.55); g.lineTo(x + c * r * 0.55 + Math.cos(a + k) * r * 0.34, y + s * r * 0.55 + Math.sin(a + k) * r * 0.34); }
+  }
+  g.stroke();
+}
+
+function iceShard(g, x, y, len, wid, ang, fill) {
+  g.save(); g.translate(x, y); g.rotate(ang);
+  g.fillStyle = fill; g.beginPath(); g.moveTo(0, -wid / 2); g.lineTo(len * 0.75, -wid * 0.28); g.lineTo(len, 0); g.lineTo(len * 0.75, wid * 0.28); g.lineTo(0, wid / 2); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(len, 0); g.stroke();
+  g.restore();
+}
+
+function iceStorm(g, now) {
+  const cx = W / 2, cy = 335, rx = tableRx(), ry = 224;
+  g.lineCap = 'round';
+  [['120,255,214', 70], ['120,190,255', 104], ['190,150,255', 138]].forEach(([rgb, base], k) => {   // 極光
+    g.strokeStyle = `rgba(${rgb},0.2)`; g.lineWidth = 26; g.shadowColor = `rgb(${rgb})`; g.shadowBlur = 30; g.beginPath();
+    for (let x = 0; x <= W + 40; x += 40) { const y = base + Math.sin(x / 190 + now / (900 + k * 260) + k * 2) * 26; if (x) g.lineTo(x, y); else g.moveTo(x, y); }
+    g.stroke();
+  });
+  const glow = g.createRadialGradient(cx, cy, 30, cx, cy, rx);
+  glow.addColorStop(0, `rgba(190,235,255,${0.16 + 0.08 * Math.sin(now / 800)})`); glow.addColorStop(1, 'rgba(80,160,255,0)');
+  g.fillStyle = glow; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill();
+  g.shadowColor = '#9fe4ff'; g.shadowBlur = 16; g.strokeStyle = '#e6f8ff'; g.lineWidth = 3;
+  for (let k = 0; k < 4; k++) { const a = -now / 1200 + (k * Math.PI) / 2; g.beginPath(); g.ellipse(cx, cy, rx - 12, ry - 12, 0, a, a + 0.55); g.stroke(); }
+  g.lineWidth = 2.5;
+  for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; snowflake(g, cx + Math.cos(a) * (rx + 4), cy + Math.sin(a) * (ry + 4), 12 + 6 * Math.sin(now / 500 + i), now / 1800 + i); }
+  for (let i = 0; i < 22; i++) {                                    // 繞桌碎冰
+    const a = -now / (2300 + (i % 5) * 300) + i * 0.29 * Math.PI, k = 0.9 + (i % 4) * 0.07;
+    iceShard(g, cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k + Math.sin(now / 500 + i) * 8, 18 + (i % 3) * 9, 9, a + Math.PI / 2, 'rgba(170,225,255,0.55)');
+  }
+  g.strokeStyle = '#ffffff';
+  for (let i = 0; i < 95; i++) {                                    // 三層飛雪
+    const layer = i % 3, y = ((now * (0.028 + layer * 0.026) + i * 127) % (H + 40)) - 20;
+    const x = (((i * 173 + now * (0.012 + layer * 0.01)) % (W + 60)) + Math.sin(now / 650 + i) * 20) - 30;
+    g.globalAlpha = 0.4 + layer * 0.27;
+    if (layer === 2) { g.lineWidth = 1.6; snowflake(g, x, y, 7 + (i % 4) * 2, now / 900 + i); }
+    else orb(g, x, y, 1.6 + layer * 1.2, '#eaf8ff');
+  }
+  g.globalAlpha = 1;
+  for (const [x, y, sx, sy] of [[0, 66, 1, 1], [W, 66, -1, 1], [0, H, 1, -1], [W, H, -1, -1]]) {     // 四角冰晶簇
+    [[150, 30, 0.12], [118, 26, 0.55], [172, 34, 0.95], [90, 22, 1.38], [70, 16, 0.32]].forEach(([len, wid, a], i) =>
+      iceShard(g, x, y, len * (0.95 + 0.05 * Math.sin(now / 700 + i)), wid, Math.atan2(Math.sin(a) * sy, Math.cos(a) * sx), i % 2 ? 'rgba(130,200,255,0.7)' : 'rgba(215,244,255,0.75)'));
+    const tw = Math.max(0, Math.sin(now / 420 + x + y));
+    g.lineWidth = 2; g.globalAlpha = tw; snowflake(g, x + sx * 96, y + sy * 52, 16 * tw + 2, 0); g.globalAlpha = 1;
+  }
+}
+
 export function drawLegendFx(g, now) {
   if (!T.LEGEND) return;
   g.save();
-  if (T.LEGEND === 'sakura') sakuraStorm(g, now); else dragonHall(g, now);
+  ({ sakura: sakuraStorm, ice: iceStorm, dragon: dragonHall })[T.LEGEND](g, now);
   g.restore();
 }

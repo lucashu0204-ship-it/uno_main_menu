@@ -176,6 +176,19 @@ export class EffectsMixin {
   // 真正抽牌時：牌背飛進手牌（抽牌動畫），每張落地都有撞擊、震動；4 張以上另有畫面變暗與墨色暈染
   fxSeatPos(p) { return p === 0 ? [W / 2, 596] : getOppPos()[p]; }
 
+  // 同一個人連續兩次以上讓同一位玩家抽牌 → 「針對他！」
+  noteCombo(g, by, victim) {
+    const last = g.combo;
+    g.combo = last && last.by === by && last.victim === victim ? { by, victim, n: last.n + 1 } : { by, victim, n: 1 };
+    const n = g.combo.n;
+    if (n < 2) return;
+    setTimeout(() => {
+      if (this.game !== g || g.gameOver) return;
+      this.addPopup(victim === 0 ? "針對你！" : "針對他！", "#ff5a48", 80, { dur: 1600, pos: [W / 2, 410], sub: `${g.nameOf(by)} 連續 ${n} 次讓${victim === 0 ? "你" : ` ${g.nameOf(victim)} `}抽牌` });
+      sfx.play("dragon");
+    }, 650);
+  }
+
   triggerAttackFx(card, act) {
     const g = this.game;
     if (!g) return false;
@@ -184,6 +197,7 @@ export class EffectsMixin {
     const plus4 = card.value === "Wild+4", own = plus4 ? 4 : 2;
     const total = g.mustDraw && g.pendingDraw ? g.pendingDraw : own;
     const to = this.fxSeatPos(victim);
+    this.noteCombo(g, act.player, victim);
     sfx.play(plus4 ? "atk4" : "atk2");
     const pos = victim === 0 ? [W / 2, 410] : [to[0], victim === 2 ? 232 : 214];
     this.addPopup(plus4 ? "+4" : "+2", plus4 ? T.GOLD : COLOR_HEX[card.color], plus4 ? 104 : 88, { dur: plus4 ? 1250 : 1000, pos, sub: total > own ? `累計 +${total}` : null });
@@ -251,7 +265,8 @@ export class EffectsMixin {
   // 切換畫面：舊畫面淡出、新畫面同時淡入（交叉淡化，中間不會變暗）
   // 每一格開始繪圖前呼叫：畫布上還是上一格的舊畫面，發現要切換時先留一張快照
   captureFade(now) {
-    const page = this.modal === "profile" || this.modal === "tracks" || this.modal === "solorules" ? this.modal : "";   // 全畫面的子頁面也算換畫面
+    const modal = this.modal === "confirmQuit" && this.quitFrom === "result" ? "result" : this.modal;
+    const page = ["profile", "tracks", "solorules", "difficulty", "result"].includes(modal) ? modal : "";   // 全畫面的子頁面也算換畫面
     const key = this.screen + "|" + (this.screen === "game" ? this.gameKey() : "") + "|" + page;
     if (key === this.fadeKey) return;
     const first = this.fadeKey === undefined;

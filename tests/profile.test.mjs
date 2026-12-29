@@ -19,14 +19,14 @@ let fails = 0; const check = (ok, msg) => { if (!ok) { console.error('FAIL:', ms
 const btn = (t) => app.ovBtns.find((b) => b.text === t || b.id === t);
 
 check(PROFILE.name === '舊暱稱' && PROFILE.avatar === '', '沿用舊暱稱；預設沒有頭像');
-check(AVATARS.length === 20 && new Set(AVATARS.map((a) => a.id)).size === 20, '20 款內建頭像');
+check(AVATARS.length === 21 && new Set(AVATARS.map((a) => a.id)).size === 21, '21 款內建頭像');
 
 // ---- 主畫面 → 個人檔案 ----
 app.modal = null; app.showMainMenu(); await sleep(100);
 const chip = app.btns.find((b) => b.id === 'profile');
 check(!!chip, '主畫面應有個人檔案入口');
 chip.cmd(); await sleep(100);
-check(app.modal === 'profile' && app.ovBtns.filter((b) => /^face-/.test(b.id || '')).length === 20, '個人檔案頁有 20 個頭像可選');
+check(app.modal === 'profile' && app.ovBtns.filter((b) => /^face-/.test(b.id || '')).length === 21, '個人檔案頁有 21 個頭像可選');
 btn('改名字').cmd(); await sleep(80);
 check(PROFILE.name === '小明' && store.uno_name === '小明', '可直接改名字');
 btn('face-fox').cmd(); await sleep(60);
@@ -148,6 +148,41 @@ check(app.faceOf(0) === 'cat' && [1, 2, 3].every((p) => app.faceOf(p) === ''), '
   const same = (x, y) => x.map((c) => c.color + c.value).join() === y.map((c) => c.color + c.value).join();
   check([1, 2, 3].every((p) => same(view.hands[p], room.game.hands[p])), '結算攤開的是真正的手牌');
   room.close();
+}
+{
+  const P = await import('../js/config/progress.js');
+  const { SKINS } = await import('../js/config/achievements.js');
+  const before = P.doneCount();
+  check(!P.redeemCode('nope') && !SKINS.every(P.rewardOpen), '錯誤兌換碼無效');
+  check(P.redeemCode(' GOOD6767 ') && SKINS.every(P.rewardOpen) && P.doneCount() === before, '兌換後收藏全開、成就不變');
+  app.modal = null; app.showPage('col'); app.equipItem('skin', 'ice');
+  const { BACK_STYLE } = await import('../js/render/cards.js');
+  check(BACK_STYLE.skin === 'ice' && P.equipped().skin === 'ice', '可裝備傳說牌組');
+  app.equipItem('back', 'classic'); check(BACK_STYLE.skin === '', '換牌背會卸下牌組');
+}
+{
+  const P = await import('../js/config/progress.js');
+  const { HIDDEN_EMOTES } = await import('../js/config/achievements.js');
+  P.PROGRESS.hidden = false;
+  check(app.myEmotes().length === 11, '沒兌換前沒有隱藏語錄');
+  P.redeemCode('andygay67');
+  check(app.myEmotes().length === 14 && HIDDEN_EMOTES.every((e) => app.myEmotes().includes(e)), '兌換後多三句隱藏語錄');
+  const said = [];
+  const real = app.sendEmote, rnd = Math.random, st = globalThis.setTimeout;
+  app.sendEmote = (p, o, text) => said.push(text); app.game = { difficulty: 'easy', gameOver: false }; Math.random = () => 0; globalThis.setTimeout = (fn) => fn();
+  app.triggerAiEmoteReply({ id: 'tea' }); app.triggerAiEmoteReply({ id: 'nailong' });
+  app.sendEmote = real; Math.random = rnd; globalThis.setTimeout = st; app.game = null;
+  check(said.join() === '我是奶龍,我是奶龍,我是奶龍,我才是奶龍,我才是奶龍,我才是奶龍', '奶龍模式回話');
+}
+{
+  const { FRAMES, frameId } = await import('../js/config/achievements.js');
+  check(FRAMES.filter((f) => f.legend).length === 3 && frameId('frost') === 'frost', '三款傳說頭像框');
+  const pops = []; const real = app.addPopup, st = globalThis.setTimeout;
+  app.addPopup = (t) => pops.push(t); globalThis.setTimeout = (fn) => fn();
+  const g = { nameOf: (p) => `P${p}`, gameOver: false }; app.game = g;
+  app.noteCombo(g, 1, 2); app.noteCombo(g, 1, 3); app.noteCombo(g, 1, 3); app.noteCombo(g, 3, 0); app.noteCombo(g, 3, 0);
+  app.addPopup = real; globalThis.setTimeout = st; app.game = null;
+  check(pops.join() === '針對他！,針對你！', '嘲諷連擊只在連續同一人時跳出');
 }
 check(errors.length === 0, '不應有例外：' + errors.map((e) => e.stack).join('\n'));
 console.log(`profile test ${fails ? 'FAILED' : 'OK'}`); process.exit(fails ? 1 : 0);

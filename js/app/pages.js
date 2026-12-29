@@ -1,6 +1,6 @@
 // 成就頁與收藏頁（獨立畫面）
 import { sfx } from '../audio/sfx.js';
-import { ACHIEVEMENTS, ACH_CATS, BACKS, BONUS_EMOTES, BONUS_THEMES, FRAMES, TITLES, achValue } from '../config/achievements.js';
+import { ACHIEVEMENTS, ACH_CATS, BACKS, BONUS_THEMES, HIDDEN_EMOTES, FRAMES, SKINS, TITLES, achValue } from '../config/achievements.js';
 import { TITLE_FONT, UI_FONT } from '../config/constants.js';
 import { EDGE, W } from '../config/layout.js';
 import { PROFILE } from '../config/profile.js';
@@ -9,15 +9,18 @@ import { BASE_THEMES, T, THEMES, saveBaseTheme } from '../config/theme.js';
 import { ctx } from '../core/canvas.js';
 import { drawFace } from '../render/avatar.js';
 import { drawBack } from '../render/cards.js';
+import { drawSkinBack, drawSkinFace } from '../render/skins.js';
+import { Card } from '../game/Card.js';
 import { drawFrame } from '../render/frames.js';
 import { rrect, text2 } from '../render/primitives.js';
 
-const COL_TABS = [['back', '牌背'], ['frame', '頭像框'], ['theme', '牌桌主題'], ['title', '稱號'], ['emote', '語錄']];
-const ALL_REWARDS = [['牌背', BACKS], ['頭像框', FRAMES], ['主題', BONUS_THEMES], ['稱號', TITLES], ['語錄', BONUS_EMOTES]];
+const COL_TABS = [['back', '牌背'], ['frame', '頭像框'], ['theme', '牌桌主題'], ['title', '稱號'], ['emote', '隱藏語錄']];
+const colTabs = () => COL_TABS.filter(([id]) => id !== 'emote' || PROGRESS.hidden);
+const ALL_REWARDS = [['牌背', BACKS], ['頭像框', FRAMES], ['牌背', SKINS], ['主題', BONUS_THEMES], ['稱號', TITLES]];
 const needLabel = (r) => (r.need ? `需「${(ACHIEVEMENTS.find((a) => a.id === r.need) || {}).name}」` : `需 ${r.count} 個成就`);
 const rewardsOf = (id) => ALL_REWARDS.flatMap(([kind, list]) => list.filter((r) => r.need === id).map((r) => `${kind}「${r.name || r.text || r.id}」`));
 const colItems = (tab) => ({
-  back: BACKS, frame: [{ id: '', name: '無' }, ...FRAMES], title: [{ id: '', name: '無' }, ...TITLES], emote: BONUS_EMOTES,
+  back: [...BACKS, ...SKINS.map((s) => ({ ...s, id: `skin:${s.id}`, skin: s.id }))], frame: [{ id: '', name: '無' }, ...FRAMES], title: [{ id: '', name: '無' }, ...TITLES], emote: HIDDEN_EMOTES,
   theme: [...BASE_THEMES.map((id) => ({ id })), ...BONUS_THEMES]
 })[tab];
 // 可上下滑動的內容區（成就卡、收藏格子）
@@ -41,6 +44,14 @@ function themePreview(x, y, w, h, th, ok) {
   ctx.restore();
 }
 
+// 傳說等級：流光外框與標籤
+function legendFrame(cx, cy) {
+  ctx.save(); ctx.shadowColor = '#ffd25a'; ctx.shadowBlur = 18 + 10 * Math.sin(performance.now() / 260);
+  rrect(ctx, cx - 132, cy - 105, cx + 132, cy + 105, 16, null, '#ffd25a', 3.5); ctx.restore();
+  rrect(ctx, cx + 62, cy - 100, cx + 126, cy - 68, 16, '#8c1408', '#ffd25a', 2);
+  text2(ctx, cx + 94, cy - 84, '傳說', 19, '#ffe9a8', null, 'center', TITLE_FONT);
+}
+
 export class PagesMixin {
   showPage(page) {
     this.screen = page; this.modal = null; this.ovBtns = []; this.resetScroll();
@@ -57,7 +68,7 @@ export class PagesMixin {
       this.btns.push(...ACH_CATS.map((c, i) => tab(W / 2 + (i - 1.5) * 210, 142, 190, c.name, this.achCat === i, () => { this.achCat = i; this.resetScroll(); })));
       return;
     }
-    this.btns.push(...COL_TABS.map(([id, label], i) => tab(W / 2 + (i - 2) * 172, 128, 158, label, this.colTab === id, () => { this.colTab = id; this.resetScroll(); })));
+    this.btns.push(...colTabs().map(([id, label], i) => tab(W / 2 + (i - (colTabs().length - 1) / 2) * 172, 128, 158, label, this.colTab === id, () => { this.colTab = id; this.resetScroll(); })));
     if (this.colTab !== 'emote') this.btns.push(...colItems(this.colTab).map((item, i) => ({
       cx: tile(i)[0], cy: tile(i)[1], w: 264, h: 210, style: 'invisible', scroll: true, id: `item-${item.id || 'none'}`, disabled: !rewardOpen(item),
       cmd: click(() => { this.equipItem(this.colTab, item.id); this.buildPageButtons(); })
@@ -122,7 +133,11 @@ export class PagesMixin {
   equipItem(kind, id) {
     if (kind === 'theme') {
       if (BASE_THEMES.includes(id)) { saveBaseTheme(id); PROGRESS.equip.theme = ''; } else PROGRESS.equip.theme = id;
-    } else PROGRESS.equip[kind] = id;
+    } else if (kind === 'back' && String(id).startsWith('skin:')) PROGRESS.equip.skin = id.slice(5);
+    else {
+      PROGRESS.equip[kind] = id;
+      if (kind === 'back') PROGRESS.equip.skin = '';            // 換回單一牌背就卸下整套牌組
+    }
     saveProgress(); this.applyEquipped();
   }
 
@@ -155,7 +170,7 @@ export class PagesMixin {
   }
 
   renderCol() {
-    const items = colItems(this.colTab), eq = equipped(), open = items.filter(rewardOpen).length;
+    const items = colItems(this.colTab), eq = equipped(), open = this.colTab === 'emote' ? items.length : items.filter(rewardOpen).length;
     this.pageHeader('收藏', `本分類已解鎖 ${open} / ${items.length}`);
     const px = W / 2 - 420;
     rrect(ctx, px - 140, 172, px + 140, 610, 16, T.WOOD, T.GOLD_DARK, 1.5);
@@ -164,27 +179,26 @@ export class PagesMixin {
     drawFrame(ctx, px, 272, 44, eq.frame);
     text2(ctx, px, 346, PROFILE.name || '玩家', 28, T.PAPER, null);
     text2(ctx, px, 376, eq.title || '尚無稱號', 22, T.GOLD, null, 'center', UI_FONT, 'normal');
-    drawBack(ctx, px - 55, 406, 110, 160, 0, eq.back);
+    drawBack(ctx, px - 55, 406, 110, 160, 0, eq.skin ? `skin:${eq.skin}` : eq.back);
     text2(ctx, px, 590, this.themeName, 22, T.MUTED, null, 'center', UI_FONT, 'normal');
 
     this.drawScrolled(() => items.forEach((item, i) => {
-      const [cx, cy] = tile(i), ok = rewardOpen(item);
-      const on = this.colTab === 'theme' ? this.themeName === item.id : this.colTab !== 'emote' && (eq[this.colTab] || '') === item.id;
+      const [cx, cy] = tile(i), ok = this.colTab === 'emote' || rewardOpen(item);
+      const on = this.colTab === 'theme' ? this.themeName === item.id : this.colTab !== 'emote' && (this.colTab === 'back' && eq.skin ? `skin:${eq.skin}` : eq[this.colTab] || '') === item.id;
       rrect(ctx, cx - 132, cy - 105, cx + 132, cy + 105, 16, on ? '#263526' : T.WOOD, on ? T.GOLD : T.GOLD_DARK, on ? 3.5 : 1.5);
       let label = item.name || item.id;
-      if (this.colTab === 'back') drawBack(ctx, cx - 40, cy - 95, 80, 116, ok ? 0 : 0.65, item.id);
+      if (item.skin) {                                        // 傳說牌組：牌背＋功能牌正面
+        drawSkinBack(ctx, cx - 86, cy - 96, 80, 116, item.skin, ok ? 0 : 0.55); drawSkinFace(ctx, cx + 6, cy - 96, 80, 116, new Card('red', 'Reverse'), item.skin, ok ? 0 : 0.55);
+        legendFrame(cx, cy);
+      } else if (this.colTab === 'back') drawBack(ctx, cx - 40, cy - 95, 80, 116, ok ? 0 : 0.65, item.id);
       else if (this.colTab === 'frame') { ctx.fillStyle = T.INK; ctx.beginPath(); ctx.arc(cx, cy - 36, 42, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = ok ? 1 : 0.35; drawFrame(ctx, cx, cy - 36, 42, item.id); ctx.globalAlpha = 1; }
       else if (this.colTab === 'theme') {
         themePreview(cx - 112, cy - 93, 224, 114, THEMES[item.id], ok);
-        if (item.legend) {                                     // 傳說等級：流光外框與標籤
-          ctx.save(); ctx.shadowColor = '#ffd25a'; ctx.shadowBlur = 18 + 10 * Math.sin(performance.now() / 260);
-          rrect(ctx, cx - 132, cy - 105, cx + 132, cy + 105, 16, null, '#ffd25a', 3.5); ctx.restore();
-          rrect(ctx, cx + 56, cy - 100, cx + 126, cy - 68, 16, '#8c1408', '#ffd25a', 2);
-          text2(ctx, cx + 91, cy - 84, '傳說', 19, '#ffe9a8', null, 'center', TITLE_FONT);
-        }
+        if (item.legend) legendFrame(cx, cy);
       }
       else if (this.colTab === 'title') text2(ctx, cx, cy - 36, item.id || '—', 32, ok ? T.GOLD : T.MUTED, null, 'center', TITLE_FONT);
-      else { rrect(ctx, cx - 112, cy - 74, cx + 112, cy + 2, 16, ok ? item.bg : T.INK, T.GOLD_DARK, 1.5); text2(ctx, cx, cy - 36, ok ? item.text : '？？？', 28, ok ? item.fg : T.MUTED, null); label = `「${item.stamp}」語錄`; }
+      else { rrect(ctx, cx - 112, cy - 74, cx + 112, cy + 2, 16, ok ? item.bg : T.INK, T.GOLD_DARK, 1.5); text2(ctx, cx, cy - 36, ok ? item.text : '？？？', 28, ok ? item.fg : T.MUTED, null); label = `「${item.stamp}」${item.id === 'eight' ? '・有語音' : ''}`; }
+      if (this.colTab === 'frame' && item.legend) legendFrame(cx, cy);
       if (this.colTab !== 'title') text2(ctx, cx, cy + 46, label, 27, ok ? T.PAPER : T.MUTED, null);
       text2(ctx, cx, cy + 83, ok ? (on ? '使用中' : this.colTab === 'emote' ? '已加入語錄選單' : '點擊套用') : needLabel(item), 22, on ? T.GOLD : ok ? T.PAPER : T.MUTED, null, 'center', UI_FONT, 'normal');
     }));

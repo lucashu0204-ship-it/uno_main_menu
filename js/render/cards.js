@@ -1,4 +1,5 @@
 // 牌面、牌背與符號繪製
+import { drawSkinBack, drawSkinFace } from './skins.js';
 import { COLOR_HEX, DEEP, TITLE_FONT } from '../config/constants.js';
 import { T } from '../config/theme.js';
 import { rrect, text2 } from './primitives.js';
@@ -53,6 +54,7 @@ export function drawCard(ctx, x, y, w, h, card, dim = 0, glow = null) {
   const d = (c) => (dim ? blend(c, T.INK, dim) : c);
   const r = w * 0.10;
   if (glow) rrect(ctx, x - 6, y - 6, x + w + 6, y + h + 6, r + 4, glow, null);
+  if (BACK_STYLE.skin) { drawSkinFace(ctx, x, y, w, h, card, BACK_STYLE.skin, dim); return; }
   rrect(ctx, x + 2, y + 4, x + w + 2, y + h + 4, r, "#080706", null);
   rrect(ctx, x, y, x + w, y + h, r, d(T.PAPER), null);
   const face = COLOR_HEX[card.color];
@@ -119,6 +121,7 @@ const BACK_LOOKS = {
 };
 
 export function drawBack(ctx, x, y, w, h, dim = 0, style = BACK_STYLE.id) {
+  if (String(style).startsWith("skin:")) { drawSkinBack(ctx, x, y, w, h, style.slice(5), dim); return; }
   const look = BACK_LOOKS[style] || BACK_LOOKS.classic;
   const d = (c) => (dim ? blend(c, T.INK, dim) : c);
   const r = w * 0.10;

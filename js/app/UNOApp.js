@@ -8,6 +8,7 @@ import { TurnCueMixin } from './turnCue.js';
 import { SocialMixin } from './social.js';
 import { FinaleMixin } from './finale.js';
 import { ChartsMixin } from './charts.js';
+import { IntroMixin } from './intro.js';
 import { GameplayMixin } from './gameplay.js';
 import { EffectsMixin } from './effects.js';
 import { InputMixin } from './input.js';
@@ -139,4 +140,4 @@ export class UNOApp {
   }
 }
 
-applyMixins(UNOApp, PagesMixin, ResultMixin, TurnCueMixin, SocialMixin, FinaleMixin, ChartsMixin, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin, CollectionMixin, ProfileMixin);
+applyMixins(UNOApp, PagesMixin, ResultMixin, TurnCueMixin, SocialMixin, FinaleMixin, ChartsMixin, IntroMixin, ScreensMixin, GameplayMixin, EffectsMixin, InputMixin, EmotesMixin, RenderMixin, OnlineMixin, TutorialMixin, MatchMixin, RulesMixin, CollectionMixin, ProfileMixin);

@@ -1,4 +1,5 @@
 // 個人檔案頁：改名字、選內建頭像、看戰績與成就
+import { redeemCode } from '../config/progress.js';
 import { sfx } from '../audio/sfx.js';
 import { ACHIEVEMENTS } from '../config/achievements.js';
 import { TITLE_FONT, UI_FONT } from '../config/constants.js';
@@ -13,8 +14,8 @@ import { drawFace } from '../render/avatar.js';
 import { rrect, text2 } from '../render/primitives.js';
 import { askText } from '../utils/dialog.js';
 
-// 左欄個人資料、右欄 5×4 頭像
-const faceSlot = (i) => [W / 2 + 165 + ((i % 5) - 2) * 118, 206 + Math.floor(i / 5) * 100];
+// 左欄個人資料、右欄 6×4 頭像
+const faceSlot = (i) => [W / 2 + 165 + ((i % 6) - 2.5) * 102, 206 + Math.floor(i / 6) * 100];
 
 export class ProfileMixin {
   // 某個座位要畫的頭像：多人看各自選的；單機只有你，電腦沒有頭像
@@ -30,6 +31,14 @@ export class ProfileMixin {
     return slot === 0 && (!g || g.difficulty !== "tutorial") ? equipped().frame : "";
   }
 
+  async redeem() {
+    const code = await askText({ title: "輸入兌換碼", placeholder: "兌換碼", initial: "", maxLength: 20, okText: "兌換" });
+    if (code === null) return;
+    const msg = redeemCode(code), ok = !!msg;
+    this.redeemNote = { text: msg || "兌換碼不正確", ok, t0: performance.now() };
+    if (ok) sfx.play("uno");
+  }
+
   openProfile() {
     this.modal = "profile"; this.statsFrom = ""; this.lockInput(200);
     const again = () => { this.openProfile(); if (this.screen === "menu") this.menuDirty = true; };
@@ -38,8 +47,9 @@ export class ProfileMixin {
       ...AVATARS.map((a, i) => ({ cx: faceSlot(i)[0], cy: faceSlot(i)[1], w: 96, h: 96, style: "invisible", id: `face-${a.id}`, cmd: () => { sfx.play("click"); setProfileAvatar(a.id); again(); } })),
       { cx: W / 2 + 385, cy: 132, w: 170, h: 44, text: "不使用頭像", style: PROFILE.avatar ? "ghost" : "solid", color: "#2b6e58", px: 19, cmd: () => { sfx.play("click"); setProfileAvatar(""); again(); } },
       { cx: W / 2 - 335, cy: 368, w: 190, h: 52, text: "改名字", style: "ghost", px: 21, cmd: () => { sfx.play("click"); this.renameProfile(); } },
-      { cx: W / 2 + 140, cy: 646, w: 240, h: 56, text: "數據圖表", style: "solid", color: "#2b6e58", px: 23, cmd: () => { sfx.play("click"); this.openCharts(); } },
-      { cx: W / 2 - 140, cy: 646, w: 240, h: 56, text: "戰績", style: "solid", color: "#2b5b7e", px: 23, cmd: openTab("stats") },
+      { cx: W / 2 + 260, cy: 646, w: 240, h: 56, text: "兌換碼", style: "solid", color: "#8a5a14", px: 23, cmd: () => { sfx.play("click"); this.redeem(); } },
+      { cx: W / 2, cy: 646, w: 240, h: 56, text: "數據圖表", style: "solid", color: "#2b6e58", px: 23, cmd: () => { sfx.play("click"); this.openCharts(); } },
+      { cx: W / 2 - 260, cy: 646, w: 240, h: 56, text: "戰績", style: "solid", color: "#2b5b7e", px: 23, cmd: openTab("stats") },
       { cx: W / 2 - 415, cy: 50, w: 140, h: 50, text: "返回", style: "ghost", px: 20, cmd: () => { sfx.play("click"); this.modal = null; this.lockInput(200); if (this.screen === "menu") this.buildMenuButtons(); } }
     ];
   }
@@ -76,6 +86,8 @@ export class ProfileMixin {
     [`局數 ${t.g}　勝率 ${t.g ? statsRate(t) + "%" : "—"}`, `最高連勝 ${STATS.best}`, `成就 ${doneCount()} / ${ACHIEVEMENTS.length}`]
       .forEach((line, i) => text2(ctx, lx, 454 + i * 40, line, 18, T.PAPER, null, "center", UI_FONT, "normal"));
 
+    const note = this.redeemNote;
+    if (note && performance.now() - note.t0 < 3000) text2(ctx, W / 2, 692, note.text, 22, note.ok ? T.GOLD : "#f08a7e", T.INK);
     text2(ctx, W / 2 - 125, 132, "選擇頭像", 22, T.PAPER, null, "left");
     AVATARS.forEach((a, i) => {
       const [x, y] = faceSlot(i), on = PROFILE.avatar === a.id;

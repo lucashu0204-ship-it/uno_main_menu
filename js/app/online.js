@@ -15,7 +15,7 @@ import { rrect, text2 } from '../render/primitives.js';
 import { UI_FONT } from '../config/constants.js';
 import { recordMatch, recordRound } from '../config/stats.js';
 import { RULE_LIST } from '../config/rules.js';
-import { BONUS_EMOTES } from '../config/achievements.js';
+import { HIDDEN_EMOTES } from '../config/achievements.js';
 import { PROFILE, setProfileName } from '../config/profile.js';
 
 const SESSION_KEY = 'uno_session';
@@ -216,7 +216,7 @@ export class OnlineMixin {
       case 'throw': if (this.game && this.screen === 'game') this.addThrow(this.game.slotOf(m.from), this.game.slotOf(m.to), m.item); break;
       case 'kicked': this.leaveOnline(); this.showNetInfo('你已被房主移出房間'); break;
       case 'emote': {
-        const e = EMOTES.find((x) => x.id === m.id) || BONUS_EMOTES.find((x) => x.id === m.id);
+        const e = EMOTES.find((x) => x.id === m.id) || HIDDEN_EMOTES.find((x) => x.id === m.id);
         if (e && this.game) this.sendEmote(this.game.slotOf(m.seat), e, null, true);
         break;
       }
@@ -317,6 +317,7 @@ export class OnlineMixin {
       this.lastSeq = s.seq; this.lastEv = s.ev ? s.ev.id : 0;
       this.turnDeadline = !s.gameOver && g.currentPlayer === 0 && s.turnMs != null ? performance.now() + s.turnMs : 0;
       this.setupGameButtons(); this.lockInput(240);
+      if (!g.gameOver && [0, 1, 2, 3].every((p) => (g.absent && g.absent[p]) || g.hands[p].length >= 7)) this.startIntro();   // 中途重連不播
     } else {
       if (s.seq !== this.lastSeq) { this.lastSeq = s.seq; this.playNetAction(g.lastAction, prevColor); }
       if (s.ev && s.ev.id !== this.lastEv) { this.lastEv = s.ev.id; this.playNetEvent(s.ev, g); }

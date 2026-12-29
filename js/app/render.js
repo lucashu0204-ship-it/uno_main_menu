@@ -1,4 +1,5 @@
 // 主迴圈與各畫面繪製
+import { drawSelectCard } from '../render/selectCard.js';
 import { drawLegendFx } from '../render/legend.js';
 import { drawMenuDecor, drawMenuTitle, sakura } from '../render/menuScene.js';
 import { drawFrame, drawFramed } from '../render/frames.js';
@@ -31,7 +32,7 @@ export class RenderMixin {
     this.captureFade(now);
     sfx.setScene(this.modal === "tracks" && this.previewScene ? this.previewScene : (this.screen === "game" ? "game" : "menu"));
     ctx.clearRect(0, 0, W, H);
-    const photo = ["menu", "ach", "col", "chart"].includes(this.screen) && drawMenuBg(ctx);
+    const photo = ["menu", "ach", "col", "chart", "mode"].includes(this.screen) && drawMenuBg(ctx);
     if (!photo) drawWashiBg(ctx);
     drawAmbient(ctx, now, !photo);
 
@@ -85,16 +86,27 @@ export class RenderMixin {
   }
 
   drawSettingsRows(x1, y1, x2) {
-    const label = (text, y) => text2(ctx, x1 + 40, y, text, 21, T.PAPER, null, "left");
-    const line = (y) => { ctx.strokeStyle = blend(T.GOLD, T.WOOD, 0.75); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x1 + 32, y); ctx.lineTo(x2 - 32, y); ctx.stroke(); };
-    (this.settingsTab === "view" ? [148, 220, 292, 364, 436] : [158, 250, 342, 434]).forEach((dy) => line(y1 + dy));
-    if ((this.settingsTab || "sound") === "sound") {
-      label("背景音樂", y1 + 204); label("配樂曲目", y1 + 296); label("操作音效", y1 + 388);
-      text2(ctx, W / 2 + 146, y1 + 204, String(sfx.bgmVolume), 32, sfx.bgmEnabled ? T.GOLD : T.MUTED, null, "center", TITLE_FONT);
-      text2(ctx, W / 2 + 146, y1 + 388, String(sfx.volume), 32, T.GOLD, null, "center", TITLE_FONT);
+    const view = this.settingsTab === "view";
+    const rows = view ? [
+      [188, "手牌大小", "「大」放大自己的手牌，張數多時重疊更多"],
+      [274, "色盲輔助", "牌上加形狀：紅▲ 黃● 綠◆ 藍■"],
+      [360, "回合大提示", "輪到你時的橫幅；關掉仍有金框與提示音"],
+      [446, "丟東西特效", "關掉後看不到、也不能丟花、番茄、茶"]
+    ] : [
+      [214, "背景音樂", "選單與對局的配樂；每按一次 ±2，最大 20"],
+      [324, "配樂曲目", "分別挑選主選單與對局要播的曲子"],
+      [434, "操作音效", "出牌、抽牌、按鈕等聲音；最大 20，0 為靜音"]
+    ];
+    for (const [dy, name, hint] of rows) {
+      rrect(ctx, x1 + 24, y1 + dy - 40, x2 - 24, y1 + dy + 40, 14, blend(T.WOOD, T.INK, 0.35), blend(T.GOLD, T.WOOD, 0.75), 1);
+      text2(ctx, x1 + 46, y1 + dy - 14, name, 28, T.PAPER, null, "left");
+      text2(ctx, x1 + 46, y1 + dy + 19, hint, 19, T.MUTED, null, "left", UI_FONT, "normal");
+    }
+    if (!view) {
+      text2(ctx, W / 2 + 275, y1 + 214, String(sfx.bgmVolume), 40, sfx.bgmEnabled ? T.GOLD : T.MUTED, null, "center", TITLE_FONT);
+      text2(ctx, W / 2 + 275, y1 + 434, String(sfx.volume), 40, T.GOLD, null, "center", TITLE_FONT);
     } else {
-      label("手牌大小", y1 + 184); label("色盲輔助", y1 + 256); label("回合大提示", y1 + 328); label("丟東西特效", y1 + 400);
-      ["red", "yellow", "green", "blue"].forEach((c, i) => drawColorMark(ctx, c, W / 2 + 90 + i * 40, y1 + 256, 12));
+      text2(ctx, W / 2, y1 + 530, "設定會自動儲存在這台裝置", 19, T.MUTED, null, "center", UI_FONT, "normal");
     }
   }
 
@@ -115,7 +127,20 @@ export class RenderMixin {
   }
   pressAmount() { return this.pressed ? Math.max(0, 1 - (performance.now() - this.pressed.t) / 260) ** 1.5 : 0; }
 
+  // 模式／難度卡片：進頁面時由左到右依序淡入（離開時由畫面的交叉淡化淡出）
+  drawFadingCard(b) {
+    const now = performance.now(), key = this.modal === "difficulty" ? "level" : "mode";
+    if (this.selKey !== key || now - this.selSeen > 250) { this.selKey = key; this.selT0 = now; }
+    this.selSeen = now;
+    const order = Math.round((b.cx - W / 2) / 370) + 1;
+    const k = Math.max(0, Math.min(1, (now - this.selT0 - order * 90) / 320));
+    ctx.save(); ctx.globalAlpha *= k; ctx.translate(0, (1 - k) * (1 - k) * 26);
+    drawSelectCard(ctx, b, this.isPressed(b) ? this.pressAmount() : 0, now);
+    ctx.restore();
+  }
+
   drawButtonBase(b) {
+    if (b.art) { this.drawFadingCard(b); return; }
     if (b.style === "invisible") return;   // 由場景自己畫，只保留點擊區域
     const x1 = b.cx - b.w / 2, y1 = b.cy - b.h / 2, x2 = b.cx + b.w / 2, y2 = b.cy + b.h / 2;
     if (b.shape === "circle") {
@@ -156,22 +181,23 @@ export class RenderMixin {
     const chip = this.btns.find((b) => b.id === "profile");  // 左上角名片：頭像＋名字＋稱號與成就進度
     if (chip) {
       const x = chip.cx - chip.w / 2, ax = x + 42;
-      if (!drawFace(ctx, ax, chip.cy, 29, PROFILE.avatar)) sakura(ctx, ax, chip.cy, 24, T.GOLD, T.WOOD);
-      drawFrame(ctx, ax, chip.cy, 29, equipped().frame);
+      if (!drawFace(ctx, ax, chip.cy, 25, PROFILE.avatar)) sakura(ctx, ax, chip.cy, 22, T.GOLD, T.WOOD);
+      drawFrame(ctx, ax, chip.cy, 25, equipped().frame);
       text2(ctx, x + 84, chip.cy - 14, PROFILE.name || "個人檔案", 24, T.PAPER, null, "left");
       text2(ctx, x + 84, chip.cy + 18, `${this.myTitle() ? this.myTitle() + " · " : ""}成就 ${doneCount()}/${ACHIEVEMENTS.length}`, 17, T.GOLD, null, "left", UI_FONT, "normal");
     }
   }
 
   renderMode() {
-    drawTable(ctx);
-    drawLegendFx(ctx, performance.now());
-    ctx.fillStyle = T.WOOD; ctx.fillRect(0, 0, W, 62);
-    ctx.strokeStyle = T.GOLD_DARK; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 61); ctx.lineTo(W, 61); ctx.stroke();
-    text2(ctx, 26 + EDGE, 31, "UNO", 32, "#f4d35e", "#3b0a10", "left", TITLE_FONT);
-    text2(ctx, W / 2, 142, "選擇遊戲模式", 44, T.PAPER, T.INK);
-    text2(ctx, W / 2, 192, "單機模式點擊後可選擇三檔難度", 18, T.MUTED, null, "center", UI_FONT, "normal");
+    this.drawSelectPage("選擇遊戲模式", "今天想怎麼玩？");
     this.btns.forEach(b => this.drawButton(b));
+  }
+
+  drawSelectPage(title, sub) {
+    if (!drawMenuBg(ctx)) drawWashiBg(ctx);
+    ctx.fillStyle = "rgba(8,10,14,0.4)"; ctx.fillRect(0, 0, W, 720);
+    text2(ctx, W / 2, 58, title, 48, T.GOLD, T.INK, "center", TITLE_FONT);
+    text2(ctx, W / 2, 106, sub, 21, T.PAPER, null, "center", UI_FONT, "normal");
   }
 
   renderGame(now) {
@@ -290,6 +316,7 @@ export class RenderMixin {
     this.renderHand(myTurn);
     if (hso) ctx.restore();
     this.drawTurnCue(now);
+    this.drawIntro(now);
 
     const pend = (g.mustDraw && g.pendingDraw) ? g.pendingDraw : 0;
     this.btns.forEach(b => {
@@ -414,14 +441,20 @@ export class RenderMixin {
     if (this.modal === "result") { if (!this.drawFinale(now)) { this.renderResult(now); this.ovBtns.forEach((b) => this.drawButton(b)); } return; }
     if (this.modal === "confirmQuit" && this.quitFrom === "result") this.renderResult(now);
 
+    if (this.modal === "difficulty") {                     // 整頁的難度選擇
+      this.drawSelectPage("選擇難度", "挑一個對手");
+      if (this.advOpen) text2(ctx, W / 2, 508, "累計賽目標分數（累計到目標分數才結束）", 18, T.PAPER, null, "center", UI_FONT, "normal");
+      this.ovBtns.forEach((b) => this.drawButton(b));
+      return;
+    }
+
     let mw = 560, mh = 520, title = "", border = T.GOLD;
-    if (this.modal === "changelog") { mw = 660; mh = 470; title = "版本公告 v4.7.0"; }
+    if (this.modal === "changelog") { mw = 660; mh = 640; title = "版本公告 v4.9.0"; }
     else if (this.modal === "notice") { mw = 500; mh = 270; title = "多人連線"; }
     else if (this.modal === "confirmQuit") { mw = 520; mh = 280; title = "回到主畫面"; border = T.SHU; }
     else if (this.modal === "color") { mw = 600; mh = 300; title = "選擇下一個顏色"; }
     else if (this.modal === "swap") { mw = 640; mh = 300; title = "7 換牌：和誰交換手牌？"; }
-    else if (this.modal === "settings") { mw = 660; mh = 540; title = "設定"; }
-    else if (this.modal === "difficulty") { mw = 820; mh = this.difficultyGeom().mh; title = "選擇難度"; }
+    else if (this.modal === "settings") { mw = 960; mh = 690; title = "設定"; }
     else if (this.modal === "stats") { mw = 660; mh = 660; title = "戰績"; }
 
     const x1 = W / 2 - mw / 2, y1 = H / 2 - mh / 2, x2 = W / 2 + mw / 2, y2 = H / 2 + mh / 2;
@@ -436,17 +469,16 @@ export class RenderMixin {
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x1 + 42, y1 + 78); ctx.lineTo(x2 - 42, y1 + 78); ctx.stroke();
       const logs = [
-        "◆ 最後一擊慢動作、個人數據圖表、整頁結算",
-        "◆ 傳說主題：櫻吹雪（25 個成就）、金龍御殿（30 個成就）",
-        "◆ 點對手可丟花、番茄、茶（設定裡可關閉）",
-        "◆ 多人房間排行榜：場數、勝場、得分",
-        "◆ 連線訊號顯示、斷線通知，重連時間拉長",
-        "◆ 「輪到你了」大提示可開關：單人預設關、多人開"
+        "◆ 入場特效：開局亮出大家的頭像框與稱號",
+        "◆ 傳說頭像框：花舞、霜晶、龍環（會動）",
+        "◆ 嘲諷連擊：連續讓同一人抽牌會跳出「針對他！」",
+        "◆ 模式與難度卡片的金邊隨主題改變",
+        "◆ 傳說主題有專屬主畫面背景"
       ];
       logs.forEach((line, i) => {
         text2(ctx, x1 + 46, y1 + 118 + i * 37, line, 18, T.PAPER, null, "left", UI_FONT, "normal");
       });
-      text2(ctx, W / 2, y1 + 352, "iPhone：分享 → 加入主畫面　Android：安裝應用程式", 16, T.MUTED, null, "center", UI_FONT, "normal");
+      text2(ctx, W / 2, y1 + 470, "iPhone：分享 → 加入主畫面　Android：安裝應用程式", 16, T.MUTED, null, "center", UI_FONT, "normal");
     } else if (this.modal === "notice") {
       text2(ctx, W / 2, y1 + 120, "此功能目前尚未開發完成", 22, T.GOLD, null);
       text2(ctx, W / 2, y1 + 158, "敬請期待後續版本更新！", 16, T.MUTED, null, "center", UI_FONT, "normal");
@@ -459,8 +491,6 @@ export class RenderMixin {
       ["red", "yellow", "green", "blue"].forEach((c, i) => text2(ctx, xs[i], H / 2 + 58, ZH_COLOR[c], 18, T.PAPER, null));
     } else if (this.modal === "settings") {
       this.drawSettingsRows(x1, y1, x2);
-    } else if (this.modal === "difficulty") {
-      if (this.advOpen) text2(ctx, W / 2, this.difficultyGeom().y1 + 380, "累計賽目標分數（累計到目標分數才結束）", 18, T.MUTED, null, "center", UI_FONT, "normal");
     } else if (this.modal === "stats") {
       this.drawStats(x1, y1, x2);
     }

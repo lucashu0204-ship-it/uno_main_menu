@@ -1,9 +1,9 @@
 // 成就進度：判定、儲存、匯出 / 匯入
-import { ACHIEVEMENTS, BACKS, BONUS_THEMES, FRAMES, TITLES, achValue } from './achievements.js';
+import { ACHIEVEMENTS, BACKS, BONUS_THEMES, FRAMES, SKINS, TITLES, achValue } from './achievements.js';
 import { STATS, importStats } from './stats.js';
 
 const PROGRESS_KEY = "uno_ach_v1";
-const progressBlank = () => ({ done: {}, c: { jumps: 0, dragonWins: 0, hardStreak: 0, uno: 0, hardWins: 0, wildWins: 0, plus4Wins: 0, cleanWins: 0, comebacks: 0 }, equip: { back: "classic", theme: "", title: "", frame: "" } });
+const progressBlank = () => ({ done: {}, c: { jumps: 0, dragonWins: 0, hardStreak: 0, uno: 0, hardWins: 0, wildWins: 0, plus4Wins: 0, cleanWins: 0, comebacks: 0 }, equip: { back: "classic", theme: "", title: "", frame: "", skin: "" }, all: false, hidden: false });
 
 function progressClean(raw) {
   const p = progressBlank();
@@ -11,6 +11,8 @@ function progressClean(raw) {
   for (const a of ACHIEVEMENTS) if (raw.done && raw.done[a.id]) p.done[a.id] = 1;
   for (const k of Object.keys(p.c)) p.c[k] = Math.max(0, (raw.c && raw.c[k]) | 0);
   for (const k of Object.keys(p.equip)) if (raw.equip && typeof raw.equip[k] === "string") p.equip[k] = raw.equip[k].slice(0, 12);
+  p.all = raw.all === true;
+  p.hidden = raw.hidden === true;
   return p;
 }
 function progressLoad() { try { return progressClean(JSON.parse(localStorage.getItem(PROGRESS_KEY))); } catch { return progressBlank(); } }
@@ -25,7 +27,7 @@ export function unlock(id) {
   return true;
 }
 export const doneCount = () => Object.keys(PROGRESS.done).length;
-export const rewardOpen = (r) => (!r.need && !r.count) || (r.need ? !!PROGRESS.done[r.need] : doneCount() >= r.count);
+export const rewardOpen = (r) => PROGRESS.all || (!r.need && !r.count) || (r.need ? !!PROGRESS.done[r.need] : doneCount() >= r.count);
 
 // 進度條用的累計數字
 export function progressValues() {
@@ -105,6 +107,8 @@ export function importCode(code) {
     if (!data || data.v !== 1) return false;
     const other = progressClean(data.p);
     Object.assign(PROGRESS.done, other.done);
+    PROGRESS.all = PROGRESS.all || other.all;
+    PROGRESS.hidden = PROGRESS.hidden || other.hidden;
     for (const k of Object.keys(PROGRESS.c)) PROGRESS.c[k] = Math.max(PROGRESS.c[k], other.c[k]);
     importStats(data.s);
     saveProgress(); checkStats(); takeFresh();
@@ -112,10 +116,19 @@ export function importCode(code) {
   } catch { return false; }
 }
 
+// 兌換碼：good6767 解鎖全部收藏；andygay67 取得隱藏語錄。回傳給玩家看的訊息，不正確回傳 null
+export function redeemCode(code) {
+  const c = String(code || "").trim().toLowerCase();
+  if (c === "good6767") { PROGRESS.all = true; saveProgress(); return "兌換成功！全部收藏已解鎖"; }
+  if (c === "andygay67") { PROGRESS.hidden = true; saveProgress(); return "兌換成功！獲得 3 句隱藏語錄"; }
+  return null;
+}
+
 // 目前裝備的外觀（沒解鎖的退回預設）
 export function equipped() {
   const e = PROGRESS.equip;
   const back = BACKS.find((b) => b.id === e.back), title = TITLES.find((t) => t.id === e.title), theme = BONUS_THEMES.find((t) => t.id === e.theme);
   const frame = FRAMES.find((x) => x.id === e.frame);
-  return { frame: frame && rewardOpen(frame) ? frame.id : "", back: back && rewardOpen(back) ? back.id : "classic", title: title && rewardOpen(title) ? title.id : "", theme: theme && rewardOpen(theme) ? theme.id : "" };
+  const skin = SKINS.find((x) => x.id === e.skin);
+  return { skin: skin && rewardOpen(skin) ? skin.id : "", frame: frame && rewardOpen(frame) ? frame.id : "", back: back && rewardOpen(back) ? back.id : "classic", title: title && rewardOpen(title) ? title.id : "", theme: theme && rewardOpen(theme) ? theme.id : "" };
 }

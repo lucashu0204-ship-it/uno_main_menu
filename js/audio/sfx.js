@@ -60,7 +60,7 @@ export class SoundEngine {
 
   loadVoiceClips() {
     if (!this.ctx || this.voiceLoad) return this.voiceLoad;
-    const clips = { nailong: 'audio/我是.mp3', reply: 'audio/我才是.mp3', train: 'audio/菜就多練.mp3', liuqi: 'audio/柳琪.mp3' };
+    const clips = { nailong: 'audio/我是.mp3', reply: 'audio/我才是.mp3', train: 'audio/菜就多練.mp3', liuqi: 'audio/柳琪.mp3', eight: 'audio/總共八坪.mp3' };
     this.voiceLoad = Promise.all(Object.entries(clips).map(async ([name, path]) => {
       const response = await fetch(new URL(path, document.baseURI));
       if (!response.ok) throw new Error(`音效載入失敗：${path}`);

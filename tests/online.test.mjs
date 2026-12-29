@@ -54,7 +54,7 @@ const click = async (x, y) => { await sleep(320); handlers.pointerdown({ prevent
 const until = async (fn, ms = 3000) => { const t0 = Date.now(); while (!fn() && Date.now() - t0 < ms) await sleep(10); return fn(); };
 let fails = 0; const check = (ok, msg) => { if (!ok) { console.error('FAIL:', msg); fails++; } };
 
-await click(680, 532); await click(1127, 264);            // 進入茶室 → 開始遊戲
+await click(680, 608); await click(1127, 264);            // 進入茶室 → 開始遊戲
 await click(680, 365);                                    // 多人連線
 check(app.modal === 'online', '應開啟多人連線選單');
 await click(460, 335);                                    // 建立房間（房主）
