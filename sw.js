@@ -1,6 +1,6 @@
 // Service Worker：安裝後單機可離線；連線時永遠優先抓最新版（network-first）
 // 所有網址都相對於 SW 所在位置，所以放在 GitHub Pages 的 /專案名稱/ 底下也能運作
-const CACHE = 'uno-v4.9.0';
+const CACHE = 'uno-v4.9.0-r4';
 const ROOT = self.registration.scope;
 const abs = (p, base = ROOT) => new URL(p, base).href;
 const STATIC = ['./', 'index.html', 'css/style.css', 'manifest.json', 'audio/我是.mp3', 'audio/我才是.mp3', 'audio/菜就多練.mp3', 'audio/柳琪.mp3', 'audio/總共八坪.mp3', 'assets/menu-bg.jpg', 'assets/nailong.jpg', 'assets/bg-sakura.jpg', 'assets/bg-ice.jpg', 'assets/bg-dragon.jpg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'].map((p) => abs(p));

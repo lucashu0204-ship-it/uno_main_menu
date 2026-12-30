@@ -184,5 +184,10 @@ check(app.faceOf(0) === 'cat' && [1, 2, 3].every((p) => app.faceOf(p) === ''), '
   app.addPopup = real; globalThis.setTimeout = st; app.game = null;
   check(pops.join() === '針對他！,針對你！', '嘲諷連擊只在連續同一人時跳出');
 }
+{
+  app.pageAlpha('mode', 0, 1000); app.pageAlpha('online', 0, 1000);
+  for (let t = 1016; t <= 1800; t += 16) { app.pageAlpha('mode', 0, t); app.pageAlpha('online', 0, t); }
+  check(app.pageAlpha('online', 0, 1810) === 1, '兩頁同時繪製時淡入不會互相重置');
+}
 check(errors.length === 0, '不應有例外：' + errors.map((e) => e.stack).join('\n'));
 console.log(`profile test ${fails ? 'FAILED' : 'OK'}`); process.exit(fails ? 1 : 0);

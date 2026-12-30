@@ -6,6 +6,13 @@ import { T } from '../config/theme.js';
 const orb = (g, x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
 const tableRx = () => Math.min(W * 0.42, 620);
 
+// shadowBlur 很吃效能（手機會掉幀），粒子多的主題改用疊線做光暈
+function glowArc(g, cx, cy, rx, ry, a, len, rgb, core) {
+  for (const [w, c] of [[14, `rgba(${rgb},0.16)`], [8, `rgba(${rgb},0.3)`], [3, core]]) {
+    g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, a, a + len); g.stroke();
+  }
+}
+
 function dragon(g, now, phase) {
   const cx = W / 2, cy = 335, rx = tableRx() + 6, ry = 230;
   const at = (i) => {
@@ -75,14 +82,13 @@ function sakuraStorm(g, now) {
   moon.addColorStop(0, `rgba(255,214,232,${0.16 + 0.1 * beat})`); moon.addColorStop(1, 'rgba(255,150,190,0)');
   g.fillStyle = moon; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill();
 
-  g.shadowColor = '#ff9ec2'; g.shadowBlur = 18; g.strokeStyle = '#ffd1de'; g.lineWidth = 3; g.lineCap = 'round';
-  for (let k = 0; k < 4; k++) { const a = now / 1100 + (k * Math.PI) / 2; g.beginPath(); g.ellipse(cx, cy, rx - 12, ry - 12, 0, a, a + 0.6); g.stroke(); }
+  g.lineCap = 'round';
+  for (let k = 0; k < 4; k++) glowArc(g, cx, cy, rx - 12, ry - 12, now / 1100 + (k * Math.PI) / 2, 0.6, '255,158,194', '#ffd1de');
   for (let i = 0; i < 12; i++) {                                    // 桌緣開合的櫻花
     const a = (i * Math.PI) / 6, bloom = 0.65 + 0.35 * Math.sin(now / 600 + i * 0.9);
     blossom(g, cx + Math.cos(a) * (rx + 4), cy + Math.sin(a) * (ry + 4), 17 * bloom, now / 2600 + i);
   }
 
-  g.shadowBlur = 10;
   for (let i = 0; i < 70; i++) {                                    // 繞桌旋轉的花瓣漩渦
     const k = 0.5 + ((i * 37) % 60) / 100, a = now / (1500 + (i % 7) * 260) + i * 0.83;
     const x = cx + Math.cos(a) * rx * k * 1.12, y = cy + Math.sin(a) * ry * k * 1.12 + Math.sin(now / 420 + i) * 9;
@@ -90,7 +96,6 @@ function sakuraStorm(g, now) {
     sakuraPetal(g, x, y, 5 + (i % 4) * 2, a * 2 + i, Math.sin(now / 300 + i), i % 3 ? '#ffb7cd' : '#ffe3ec');
   }
 
-  g.shadowBlur = 6;
   const gust = 1 + 1.6 * Math.max(0, Math.sin(now / 2400)) ** 6;    // 偶爾一陣強風
   for (let i = 0; i < 80; i++) {                                    // 三層漫天落櫻
     const layer = i % 3, fall = (now * (0.035 + layer * 0.03) + i * 131) % (H + 60);
@@ -99,7 +104,7 @@ function sakuraStorm(g, now) {
     sakuraPetal(g, x, fall - 30, 5 + layer * 4, now / 500 + i, Math.sin(now / 260 + i * 2), ['#e88aac', '#ffb7cd', '#ffe3ec'][layer]);
   }
 
-  g.globalAlpha = 1; g.shadowBlur = 14;
+  g.globalAlpha = 1;
   bough(g, now, 1); bough(g, now, -1);
 }
 
@@ -125,16 +130,15 @@ function iceStorm(g, now) {
   const cx = W / 2, cy = 335, rx = tableRx(), ry = 224;
   g.lineCap = 'round';
   [['120,255,214', 70], ['120,190,255', 104], ['190,150,255', 138]].forEach(([rgb, base], k) => {   // 極光
-    g.strokeStyle = `rgba(${rgb},0.2)`; g.lineWidth = 26; g.shadowColor = `rgb(${rgb})`; g.shadowBlur = 30; g.beginPath();
+    g.beginPath();
     for (let x = 0; x <= W + 40; x += 40) { const y = base + Math.sin(x / 190 + now / (900 + k * 260) + k * 2) * 26; if (x) g.lineTo(x, y); else g.moveTo(x, y); }
-    g.stroke();
+    for (const [w, al] of [[58, 0.05], [36, 0.08], [18, 0.14]]) { g.lineWidth = w; g.strokeStyle = `rgba(${rgb},${al})`; g.stroke(); }
   });
   const glow = g.createRadialGradient(cx, cy, 30, cx, cy, rx);
   glow.addColorStop(0, `rgba(190,235,255,${0.16 + 0.08 * Math.sin(now / 800)})`); glow.addColorStop(1, 'rgba(80,160,255,0)');
   g.fillStyle = glow; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); g.fill();
-  g.shadowColor = '#9fe4ff'; g.shadowBlur = 16; g.strokeStyle = '#e6f8ff'; g.lineWidth = 3;
-  for (let k = 0; k < 4; k++) { const a = -now / 1200 + (k * Math.PI) / 2; g.beginPath(); g.ellipse(cx, cy, rx - 12, ry - 12, 0, a, a + 0.55); g.stroke(); }
-  g.lineWidth = 2.5;
+  for (let k = 0; k < 4; k++) glowArc(g, cx, cy, rx - 12, ry - 12, -now / 1200 + (k * Math.PI) / 2, 0.55, '159,228,255', '#e6f8ff');
+  g.strokeStyle = '#e6f8ff'; g.lineWidth = 2.5;
   for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; snowflake(g, cx + Math.cos(a) * (rx + 4), cy + Math.sin(a) * (ry + 4), 12 + 6 * Math.sin(now / 500 + i), now / 1800 + i); }
   for (let i = 0; i < 22; i++) {                                    // 繞桌碎冰
     const a = -now / (2300 + (i % 5) * 300) + i * 0.29 * Math.PI, k = 0.9 + (i % 4) * 0.07;

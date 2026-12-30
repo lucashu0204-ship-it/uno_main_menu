@@ -61,6 +61,7 @@ export class SoundEngine {
   loadVoiceClips() {
     if (!this.ctx || this.voiceLoad) return this.voiceLoad;
     const clips = { nailong: 'audio/我是.mp3', reply: 'audio/我才是.mp3', train: 'audio/菜就多練.mp3', liuqi: 'audio/柳琪.mp3', eight: 'audio/總共八坪.mp3' };
+    this.voicePaths = clips;
     this.voiceLoad = Promise.all(Object.entries(clips).map(async ([name, path]) => {
       const response = await fetch(new URL(path, document.baseURI));
       if (!response.ok) throw new Error(`音效載入失敗：${path}`);
@@ -75,7 +76,8 @@ export class SoundEngine {
     if (!this.ctx || !this.voiceOut || this.volume <= 0) return;
     if (!this.voiceBuffers.has(name)) await this.loadVoiceClips();
     const buffer = this.voiceBuffers.get(name);
-    if (!buffer || this.ctx.state !== 'running') return;
+    if (!buffer) { this.playVoiceElement(name); return; }          // 解碼失敗的備用播放方式
+    if (this.ctx.state !== 'running') return;
     this.voiceOut.gain.setTargetAtTime(Math.pow(this.volume / 20, 1.3) * 0.9, this.ctx.currentTime, 0.015);
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
@@ -85,6 +87,15 @@ export class SoundEngine {
       source.connect(panner); panner.connect(this.voiceOut);
     } else source.connect(this.voiceOut);
     source.start();
+  }
+
+  playVoiceElement(name) {
+    const path = this.voicePaths && this.voicePaths[name];
+    if (!path || typeof Audio === 'undefined') return;
+    const el = new Audio(path);
+    el.volume = Math.min(1, Math.pow(this.volume / 20, 1.3) * 0.9);
+    const p = el.play();
+    if (p && p.catch) p.catch((e) => console.warn(e));
   }
 
   // ---- 操作音效 ----

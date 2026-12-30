@@ -129,14 +129,20 @@ export class RenderMixin {
 
   // 模式／難度卡片：進頁面時由左到右依序淡入（離開時由畫面的交叉淡化淡出）
   drawFadingCard(b) {
-    const now = performance.now(), key = this.modal === "difficulty" ? "level" : "mode";
-    if (this.selKey !== key || now - this.selSeen > 250) { this.selKey = key; this.selT0 = now; }
-    this.selSeen = now;
-    const order = Math.round((b.cx - W / 2) / 370) + 1;
-    const k = Math.max(0, Math.min(1, (now - this.selT0 - order * 90) / 320));
+    const now = performance.now(), order = Math.round((b.cx - W / 2) / 370) + 1;
+    const k = this.pageAlpha(this.modal === "difficulty" ? "level" : "mode", order, now);
     ctx.save(); ctx.globalAlpha *= k; ctx.translate(0, (1 - k) * (1 - k) * 26);
     drawSelectCard(ctx, b, this.isPressed(b) ? this.pressAmount() : 0, now);
     ctx.restore();
+  }
+
+  // 進頁面後第 order 個元素的透明度（依序淡入）
+  pageAlpha(key, order, now) {
+    const pages = this.fadeIns || (this.fadeIns = {});          // 各頁分開計時：底下那頁也可能還在畫
+    let p = pages[key];
+    if (!p || now - p.seen > 250) p = pages[key] = { t0: now, seen: now };
+    p.seen = now;
+    return Math.max(0, Math.min(1, (now - p.t0 - order * 90) / 320));
   }
 
   drawButtonBase(b) {
@@ -473,7 +479,8 @@ export class RenderMixin {
         "◆ 傳說頭像框：花舞、霜晶、龍環（會動）",
         "◆ 嘲諷連擊：連續讓同一人抽牌會跳出「針對他！」",
         "◆ 模式與難度卡片的金邊隨主題改變",
-        "◆ 傳說主題有專屬主畫面背景"
+        "◆ 傳說主題有專屬主畫面背景",
+        "◆ 多人選單與等待房間改版"
       ];
       logs.forEach((line, i) => {
         text2(ctx, x1 + 46, y1 + 118 + i * 37, line, 18, T.PAPER, null, "left", UI_FONT, "normal");

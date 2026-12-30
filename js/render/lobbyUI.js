@@ -2,6 +2,8 @@
 import { RULE_LIST, ruleSummary } from '../config/rules.js';
 import { drawFace } from './avatar.js';
 import { drawFramed } from './frames.js';
+import { drawMenuBg } from './menuBg.js';
+import { drawCardFrame, drawSelectCard } from './selectCard.js';
 import { TITLE_FONT, UI_FONT } from '../config/constants.js';
 import { H } from '../config/constants.js';
 import { W } from '../config/layout.js';
@@ -32,8 +34,8 @@ export function drawSeal(ctx, x, y, r, ch, color, glow = 0) {
 export const drawAvatar = (ctx, x, y, r, name, seat, glow = 0) => drawSeal(ctx, x, y, r, initial(name), seatColor(seat), glow);
 
 function backdrop(ctx, now) {
-  drawWashiBg(ctx);
-  ctx.fillStyle = 'rgba(8,7,6,0.6)'; ctx.fillRect(0, 0, W, H);
+  if (!drawMenuBg(ctx)) drawWashiBg(ctx);
+  ctx.fillStyle = 'rgba(8,7,6,0.42)'; ctx.fillRect(0, 0, W, H);
   const g = ctx.createRadialGradient(W / 2, H * 0.45, 40, W / 2, H * 0.45, W * 0.5);
   g.addColorStop(0, 'rgba(255,190,110,0.17)'); g.addColorStop(1, 'rgba(255,190,110,0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -77,21 +79,15 @@ export function drawOnlineMenu(ctx, app, now) {
   backdrop(ctx, now);
   heading(ctx, 92, '多人連線', '邀請朋友，一起在茶室對戰');
   const cards = [
-    { cx: W / 2 - 220, color: '#c83e37', seal: '主', title: '建立房間', lines: ['你當房主', '把 4 碼代碼分享給朋友'] },
-    { cx: W / 2 + 220, color: '#2b5b7e', seal: '客', title: '加入房間', lines: ['輸入朋友給的', '4 碼房間代碼'] },
+    { cx: W / 2 - 220, art: 'host', text: '建立房間', sub: '你當房主\n把 4 碼代碼分享給朋友' },
+    { cx: W / 2 + 220, art: 'join', text: '加入房間', sub: '輸入朋友給的\n4 碼房間代碼' },
   ];
   cards.forEach((c, i) => {
-    const w = 400, h = 290, cy = 335, x1 = c.cx - w / 2, y1 = cy - h / 2;
-    const pulse = 0.5 + 0.5 * Math.sin(now / 650 + i * 1.8);
-    ctx.globalAlpha = app.connecting ? 0.45 : 1;
-    rrect(ctx, x1 + 6, y1 + 10, x1 + w + 6, y1 + h + 10, 18, '#080706', null);
-    rrect(ctx, x1, y1, x1 + w, y1 + h, 18, blend(T.WOOD, T.INK, 0.2), blend(T.GOLD_DARK, T.GOLD, pulse), 3);
-    rrect(ctx, x1 + 9, y1 + 9, x1 + w - 9, y1 + h - 9, 13, null, rgba(T.GOLD, 0.28), 1);
-    rrect(ctx, x1 + 40, y1 + 26, x1 + w - 40, y1 + 33, 3, c.color, null);
-    drawSeal(ctx, c.cx, y1 + 108, 50, c.seal, c.color, pulse * 0.6);
-    text2(ctx, c.cx, y1 + 196, c.title, 32, T.PAPER, null, 'center', TITLE_FONT);
-    c.lines.forEach((l, k) => text2(ctx, c.cx, y1 + 234 + k * 26, l, 17, T.MUTED, null, 'center', UI_FONT, 'normal'));
-    ctx.globalAlpha = 1;
+    const b = { ...c, cy: 335, w: 400, h: 310 }, k = app.pageAlpha('online', i, now);
+    const press = app.isPressed({ cx: c.cx, cy: 335, w: 400, h: 290 }) ? app.pressAmount() : 0;
+    ctx.save(); ctx.globalAlpha = k * (app.connecting ? 0.45 : 1); ctx.translate(0, (1 - k) * (1 - k) * 26);
+    drawSelectCard(ctx, b, press, now);
+    ctx.restore();
   });
   if (!window.UNO_SERVER) text2(ctx, W / 2, 528, '房主需保持畫面開啟，離開會讓所有人斷線', 15, T.MUTED, null, 'center', UI_FONT, 'normal');
   if (app.netNotice) {
@@ -125,6 +121,9 @@ export function drawLobby(ctx, app, now) {
   const toast = app.toast && now - app.toast.t0 < 1800 ? app.toast.text : null;
   text2(ctx, W / 2, 188, toast || '把代碼傳給朋友，請他們選「加入房間」輸入', 16, toast ? T.GOLD : T.MUTED, null, 'center', UI_FONT, 'normal');
 
+  // 房主的房間設定底板
+  if (lobby.some((q) => q && q.host && q.seat === app.mySeat)) drawCardFrame(ctx, W / 2 - 400, 498, W / 2 + 400, 574, now, false);
+
   // 四個座位
   const st = app.settings || { turnLimit: 30000, fillBots: true, games: 1 };
   const meP = lobby.find((p) => p && p.seat === app.mySeat), host = !!(meP && meP.host);
@@ -132,14 +131,13 @@ export function drawLobby(ctx, app, now) {
   for (let i = 0; i < 4; i++) {
     const p = lobby[i], { x1, x2, y1, y2, cx, cy } = seatGeo(i);
     ctx.save();
+    ctx.globalAlpha = app.pageAlpha('lobby', i, now);
     if (p) {
       humans++;
       const t = app.seatT && app.seatT[i], k = t ? easeOutBack(Math.min((now - t) / 520, 1)) : 1;
       ctx.translate(cx, cy); ctx.scale(Math.max(k, 0.05), Math.max(k, 0.05)); ctx.translate(-cx, -cy);
       const me = i === app.mySeat;
-      rrect(ctx, x1 + 5, y1 + 9, x2 + 5, y2 + 9, 16, '#080706', null);
-      rrect(ctx, x1, y1, x2, y2, 16, blend(T.WOOD, T.INK, 0.2), me ? T.GOLD : T.GOLD_DARK, me ? 3.5 : 2);
-      rrect(ctx, x1 + 8, y1 + 8, x2 - 8, y2 - 8, 11, null, rgba(T.GOLD, me ? 0.4 : 0.2), 1);
+      drawCardFrame(ctx, x1, y1, x2, y2, now, me);
       rrect(ctx, x1 + 32, y1 + 22, host && !p.host ? x2 - 84 : x2 - 32, y1 + 28, 3, seatColor(i), null);
       drawFramed(ctx, cx, y1 + 78, 44, drawFace(ctx, cx, y1 + 78, 44, p.avatar, me ? T.GOLD : T.GOLD_DARK), p.frame);
       if (host && !p.host) pill(ctx, x2 - 44, y1 + 26, 60, '踢出', '#7a1d18', T.PAPER);

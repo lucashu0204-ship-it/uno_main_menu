@@ -18,6 +18,14 @@ function hand(g, cards, w) {
 }
 
 const ART = {
+  host: (g) => {                                             // 茶室屋子
+    tri(g, [-92, -10], [0, -82], [92, -10], '#c9962c'); g.fillStyle = T.PAPER; g.fillRect(-64, -12, 128, 76);
+    g.fillStyle = '#9e3a30'; g.fillRect(-22, 14, 44, 50); g.fillStyle = '#6a4a2a'; g.fillRect(-54, 4, 22, 26); g.fillRect(32, 4, 22, 26);
+  },
+  join: (g) => {                                             // 走進門
+    g.fillStyle = '#6a4a2a'; g.fillRect(2, -76, 82, 144); g.fillStyle = T.PAPER; g.fillRect(12, -66, 62, 134); ball(g, 24, 4, 6, '#c9962c');
+    g.fillStyle = '#4d8fbd'; g.fillRect(-90, -12, 62, 24); tri(g, [-34, -34], [4, 0], [-34, 34], '#4d8fbd');
+  },
   solo: (g) => hand(g, [new Card('red', '7'), new Card('black', 'Wild'), new Card('blue', '2')], 76),
   multi: (g) => [[-70, 18, '#2b6e58'], [70, 18, '#8a5a14'], [0, -4, '#9e3a30']].forEach(([x, y, c]) => {
     ball(g, x, y - 28, 27, T.PAPER); g.fillStyle = c; g.beginPath(); g.arc(x, y + 52, 48, Math.PI, 0); g.fill(); ball(g, x, y - 28, 21, c);
@@ -56,6 +64,14 @@ function legendEdge(g, x, y, x2, y2, now) {
 }
 
 // b：{ art, color, text, sub, stars, record }
+export const CARD_PANEL = CARD_BG;
+export function drawCardFrame(g, x, y, x2, y2, now, strong = true) {
+  rrect(g, x + 5, y + 9, x2 + 5, y2 + 9, 18, 'rgba(0,0,0,0.5)', null);
+  rrect(g, x, y, x2, y2, 18, CARD_BG, strong ? T.GOLD : T.GOLD_DARK, strong ? 3.5 : 2.5);
+  rrect(g, x + 8, y + 8, x2 - 8, y2 - 8, 12, null, T.GOLD_DARK, 1.2);
+  if (T.LEGEND && strong) legendEdge(g, x, y, x2, y2, now);
+}
+
 export function drawSelectCard(g, b, press, now) {
   const sink = press * 6, x = b.cx - b.w / 2, y = b.cy - b.h / 2 + sink, x2 = x + b.w, y2 = y + b.h, small = b.h < 380;
   rrect(g, x + 6, y + 10, x2 + 6, y2 + 10, 22, 'rgba(0,0,0,0.5)', null);

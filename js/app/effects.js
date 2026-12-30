@@ -266,7 +266,7 @@ export class EffectsMixin {
   // 每一格開始繪圖前呼叫：畫布上還是上一格的舊畫面，發現要切換時先留一張快照
   captureFade(now) {
     const modal = this.modal === "confirmQuit" && this.quitFrom === "result" ? "result" : this.modal;
-    const page = ["profile", "tracks", "solorules", "difficulty", "result"].includes(modal) ? modal : "";   // 全畫面的子頁面也算換畫面
+    const page = ["profile", "tracks", "solorules", "difficulty", "result", "online", "lobby", "netinfo"].includes(modal) ? modal : "";   // 全畫面的子頁面也算換畫面
     const key = this.screen + "|" + (this.screen === "game" ? this.gameKey() : "") + "|" + page;
     if (key === this.fadeKey) return;
     const first = this.fadeKey === undefined;
